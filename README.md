@@ -2,6 +2,21 @@
 
 **Your passwords and 2FA codes in one locked vault.** Keep logins, cards, notes and Wi-Fi in a vault only you can open, make strong passwords in a tap, and read your sign-in codes off a dot-matrix dial. A login carries its own 2FA code, so OhanPass fills the password and then the code. The vault lives on your phone, sealed with AES-256.
 
+<p align="center">
+  <img src="docs/screenshots/lock.png" width="23%" alt="The dot-matrix keyhole on the lock screen" />
+  <img src="docs/screenshots/list.png" width="23%" alt="The vault, with recently used items" />
+  <img src="docs/screenshots/item.png" width="23%" alt="A login's page" />
+  <img src="docs/screenshots/generator.png" width="23%" alt="The generator" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/kit.png" width="23%" alt="The Emergency Kit's 12 words" />
+  <img src="docs/screenshots/card.png" width="23%" alt="A card, every field hidden until you hold it" />
+  <img src="docs/screenshots/wifi.png" width="23%" alt="A Wi-Fi network as a QR code" />
+  <img src="docs/screenshots/edit.png" width="23%" alt="Editing a login" />
+</p>
+
+<sub>Screenshots use a made-up vault. The real app blocks screenshots on every screen.</sub>
+
 **Status: Phase 1 (the vault) is built.** Phases 2 and 3 are planned below.
 
 ## The idea
@@ -26,7 +41,7 @@ Inspired by the best: 1Password's login-plus-code, Apple Passwords' calm list, P
 
 ## How it's kept safe
 
-- **Master password.** It never leaves the phone and is never stored. Argon2id (64 MiB, tuned on each phone to take about 0.7 s) turns it into a key, and that key unlocks the vault key. Setup won't take one weaker than "Fair", and the strength meter knows the 10,000 most common passwords.
+- **Master password.** It never leaves the phone and is never stored. Argon2id (64 MiB, tuned on each phone, about half a second on the test phone) turns it into a key, and that key unlocks the vault key. Setup won't take one weaker than "Fair", and the strength meter knows the 10,000 most common passwords.
 - **Vault.** The vault is one file, encrypted with AES-256-GCM. The format is versioned and written down in `docs/vault-format.md`, so anyone can check it. `:core` has test vectors for it.
 - **Fingerprint unlock.** BiometricPrompt uses a key that lives in the Android Keystore (in StrongBox when the phone has one). That key needs your fingerprint for every use, and stops working if someone adds a new fingerprint. When that happens, the master password brings fingerprint unlock back.
 - **Emergency Kit.** During setup, OhanPass makes 12 random recovery words (155 bits), shown once and saved as a PDF if you like, to print or keep offline. They open the vault if you forget the master password. Without the master password or the kit, nobody can open the vault, including us.

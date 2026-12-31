@@ -1,0 +1,9 @@
+# Baseline profile: Android compiles these ahead of time when the app is
+# installed, so the first open doesn't wait for the JIT. The app is small, so
+# it lists all of it (the UI kit and core included), plus Bouncy Castle's Argon2,
+# which runs on every unlock.
+HSPLcom/ohansoftwares/ohanpass/**;->**(**)**
+Lcom/ohansoftwares/ohanpass/**;
+HSPLorg/bouncycastle/crypto/generators/Argon2BytesGenerator**;->**(**)**
+Lorg/bouncycastle/crypto/generators/Argon2BytesGenerator**;
+HSPLorg/bouncycastle/crypto/digests/Blake2bDigest;->**(**)**

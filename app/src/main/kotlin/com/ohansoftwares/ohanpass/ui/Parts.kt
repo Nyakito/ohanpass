@@ -99,27 +99,27 @@ fun Keyhole(modifier: Modifier = Modifier, size: Dp = 132.dp, working: Boolean =
     val pulse = rememberInfiniteTransition(label = "keyhole")
     val t by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(if (working) 900 else 3200, easing = LinearEasing), RepeatMode.Restart), label = "t")
     val dots = remember {
-        // A round head, a narrow neck and a wider foot, on a grid of dots 3 units apart.
+        // A round head over a narrow neck that widens to the foot, on a grid of dots 2.4 units apart.
         buildList {
-            for (j in -10..10) for (i in -10..10) {
-                val x = i * 3f; val y = j * 3f
-                val head = x * x + (y + 9) * (y + 9) <= 11f * 11f
-                val stem = y in -3f..20f && kotlin.math.abs(x) <= 3f + (y + 3) / 23f * 5.5f
-                if (head || stem) add(Offset(x, y + 1f))
+            for (j in -8..8) for (i in -8..8) {
+                val x = i * 2.4f; val y = j * 2.4f
+                val head = x * x + (y + 8) * (y + 8) <= 9.5f * 9.5f
+                val stem = y in -2f..19f && kotlin.math.abs(x) <= 2.6f + (y + 2) / 21f * 6.4f
+                if (head || stem) add(Offset(x, y))
             }
         }
     }
     Canvas(modifier.size(size).semantics { contentDescription = "Keyhole" }) {
-        val unit = this.size.minDimension / 48f
+        val unit = this.size.minDimension / 42f
         val c = Offset(this.size.width / 2, this.size.height / 2)
         for (d in dots) {
             val p = c + d * unit
             val spread = d * unit * (opening * 2.2f)
             // A wave runs top to bottom; while working it's quick and bright.
-            val row = (d.y + 20) / 42f
+            val row = (d.y + 18) / 36f
             val wave = ((sin(((row - t) * 6.283f).toDouble()) + 1) / 2).toFloat()
             val a = if (working) 0.35f + 0.65f * wave else 0.78f + 0.22f * wave
-            drawCircle(White.copy(alpha = a * (1 - opening)), unit * 1.15f * (1 - opening * 0.4f), p + spread)
+            drawCircle(White.copy(alpha = a * (1 - opening)), unit * 0.95f * (1 - opening * 0.4f), p + spread)
         }
     }
 }
@@ -255,8 +255,7 @@ fun FieldRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Say(label, size = 12.sp, color = Grey, weight = 500)
-            Spacer(Modifier.height(3.dp))
+            if (label.isNotEmpty()) { Say(label, size = 12.sp, color = Grey, weight = 500); Spacer(Modifier.height(3.dp)) }
             if (secret || mono) Secret(value, hidden, lines = lines) else Say(value, size = 16.sp, lines = lines)
         }
         end()

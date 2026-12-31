@@ -37,6 +37,8 @@ enum class Filter(val label: String) { ALL("All"), FAVOURITES("Favourites"), LOG
  * While it's open, the vault key and the contents are in memory only. Locking wipes the
  * key and drops the contents. The file on storage is always the sealed [VaultFile].
  */
+private const val PASSWORD_EVERY = 14 * 86_400_000L
+
 class Model(
     private val context: Context,
     private val store: Store,
@@ -109,6 +111,7 @@ class Model(
         }
         file = f; key = k; contents = Contents()
         persist(f)
+        prefs.passwordAt = System.currentTimeMillis()
         done(words)
     }
 
@@ -118,6 +121,7 @@ class Model(
     fun unlock(password: String) = work {
         val f = file ?: return@work
         val k = try { withContext(Dispatchers.Default) { f.unlock(VaultFile.PASSWORD, password.toByteArray()) } } catch (e: WrongKey) { error = "That's not the master password"; return@work }
+        prefs.passwordAt = System.currentTimeMillis()
         opened(f, k)
     }
 
@@ -139,6 +143,7 @@ class Model(
         val k = key ?: return@work
         val n = withContext(Dispatchers.Default) { f.withSlot(k, VaultFile.PASSWORD, password.toByteArray(), Kdf.calibrate()) }
         file = n; persist(n)
+        prefs.passwordAt = System.currentTimeMillis()
         needsPassword = false
         note = "New master password set"
     }
@@ -182,9 +187,13 @@ class Model(
 
     fun bioTurnOff() { prefs.bio = null; Bio.delete(); bioOn = false }
 
-    /** The cipher for the unlock sheet, or null when fingerprint unlock is off or a new fingerprint broke it. */
+    /** Fingerprint unlock asks for the master password every two weeks, so it isn't forgotten. */
+    val passwordDue: Boolean get() = System.currentTimeMillis() - prefs.passwordAt > PASSWORD_EVERY
+
+    /** The cipher for the unlock sheet, or null when fingerprint unlock is off, the password is due, or a new fingerprint broke it. */
     fun bioOpener(): Cipher? {
         val s = prefs.bio ?: return null
+        if (passwordDue) return null
         val iv = Base64.decode(s.substringBefore(':'), Base64.NO_WRAP)
         val c = Bio.opener(iv)
         if (c == null) { prefs.bio = null; prefs.bioLost = true; bioOn = false }
@@ -309,6 +318,7 @@ class Model(
         val theirs = try { b.read(k) } catch (e: Exception) { error = "The backup couldn't be read"; return@work }
         if (state == State.SETUP) {
             file = b; persist(b)
+            prefs.passwordAt = System.currentTimeMillis()
             opened(b, k)
             note = "Restored ${theirs.items.size} items. Use that backup's master password from now on."
         } else {

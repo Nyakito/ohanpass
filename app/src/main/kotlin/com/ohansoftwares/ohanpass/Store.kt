@@ -50,6 +50,10 @@ class Prefs(context: Context, name: String) {
     var recipe: Recipe
         get() = p.getString("recipe", null)?.let { runCatching { VaultFile.json.decodeFromString(Recipe.serializer(), it) }.getOrNull() } ?: Recipe()
         set(v) = p.edit().putString("recipe", VaultFile.json.encodeToString(Recipe.serializer(), v)).apply()
+    /** When the master password was last typed; fingerprint unlock asks for it again after 14 days. */
+    var passwordAt: Long
+        get() = p.getLong("passwordAt", 0)
+        set(v) = p.edit().putLong("passwordAt", v).apply()
     /** Set when a new fingerprint made the old key unusable, to explain why it asks for the password. */
     var bioLost: Boolean
         get() = p.getBoolean("bioLost", false)

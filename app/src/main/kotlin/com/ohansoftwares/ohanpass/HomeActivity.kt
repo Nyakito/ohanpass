@@ -2,6 +2,7 @@ package com.ohansoftwares.ohanpass
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -20,6 +21,8 @@ class HomeActivity : ComponentActivity() {
         // Secure screens: no screenshots or screen recording, and a blank card in recent apps.
         // Only the demo vault can be captured.
         if (!demo) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        // Nothing typed here goes to another autofill service: the master password above all.
+        window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         model = (application as PassApp).model(demo)
         if (demo && savedInstanceState == null) Demo.start(model, intent)
         setContent { App(model, this) }

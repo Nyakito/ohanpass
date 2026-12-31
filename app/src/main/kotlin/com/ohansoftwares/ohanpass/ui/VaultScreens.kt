@@ -73,7 +73,7 @@ fun VaultList(model: Model, onNew: () -> Unit) {
             RoundButton(Icons.SETTINGS, "Settings", size = 44.dp) { model.page = "settings" }
             RoundButton(Icons.PLUS, "Add", size = 44.dp, on = true, onClick = onNew)
         }
-        Field(model.query, { model.query = it }, "Search ${Vault.shelf(model.contents).size} items", Modifier.padding(horizontal = 16.dp), lead = Icons.SEARCH, end = if (model.query.isEmpty()) null else ({
+        Field(model.query, { model.query = it }, "Search ${Vault.shelf(model.contents).size} items", Modifier.padding(horizontal = 16.dp), lead = Icons.SEARCH, secret = true, end = if (model.query.isEmpty()) null else ({
             RoundButton(Icons.CLOSE, "Clear search", size = 36.dp, tint = Raised) { model.query = "" }
         }))
         Spacer(Modifier.height(12.dp))
@@ -184,7 +184,7 @@ fun ItemPage(model: Model, i: Item, onEdit: () -> Unit, onDelete: () -> Unit, on
             Group(if (i.urls.size > 1) "Websites" else "Website") {
                 i.urls.forEachIndexed { n, u ->
                     if (n > 0) Rule()
-                    FieldRow(host(u).ifEmpty { u }, u, onCopy = copy("Website", u, secret = false)) {
+                    FieldRow(if (host(u) == u.trim().lowercase()) "Address" else host(u).ifEmpty { "Address" }, u, onCopy = copy("Website", u, secret = false)) {
                         RoundButton(Icons.GLOBE, "Open ${host(u)}", size = 40.dp, tint = Card) {
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(openable(u)))) }.onFailure { model.note = "No browser to open it" }
                         }
@@ -217,18 +217,12 @@ fun ItemPage(model: Model, i: Item, onEdit: () -> Unit, onDelete: () -> Unit, on
 
 @Composable
 private fun PasswordRow(i: Item, onCopy: () -> Unit, onHistory: () -> Unit) {
-    FieldRow("Password", i.password, secret = true, onCopy = onCopy)
-    if (i.password.isNotEmpty()) {
-        val s = remember(i.password) { Strength.check(i.password) }
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            StrengthDots(s.bits, Modifier.weight(1f), count = 16)
-            Spacer(Modifier.width(12.dp))
-            Say(s.label, size = 13.sp, color = Grey, weight = 500)
-        }
-    }
+    // The strength goes in the label as words: a second row of dots would read as another password.
+    val s = remember(i.password) { if (i.password.isEmpty()) null else Strength.check(i.password) }
+    FieldRow(if (s == null) "Password" else "Password · ${s.label}", i.password, secret = true, onCopy = onCopy)
     if (i.history.isNotEmpty()) {
         Rule()
-        Entry("Earlier passwords", "${i.history.size}", onClick = onHistory) { Icon(Icons.HISTORY, size = 20.dp, color = Grey) }
+        Entry(if (i.history.size == 1) "1 earlier password" else "${i.history.size} earlier passwords", null, onClick = onHistory) { Icon(Icons.HISTORY, size = 20.dp, color = Grey) }
     }
 }
 

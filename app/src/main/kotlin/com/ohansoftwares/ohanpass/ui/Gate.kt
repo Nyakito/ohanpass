@@ -166,13 +166,13 @@ fun KitWords(words: List<String>, onPdf: () -> Unit, onDone: () -> Unit) = Scree
     Say("If you forget the master password, these words open the vault. Write them down or print them, and keep them somewhere safe. This is the only time they're shown.", color = Grey)
     Spacer(Modifier.height(20.dp))
     Column(Modifier.fillMaxWidth().card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        words.chunked(3).forEachIndexed { r, row ->
+        words.chunked(2).forEachIndexed { r, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEachIndexed { c, w ->
-                    Row(Modifier.weight(1f).card(16.dp, Raised).padding(horizontal = 10.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Say("%02d".format(r * 3 + c + 1), size = 11.sp, color = Faint)
-                        Spacer(Modifier.width(6.dp))
-                        Say(w, size = 15.sp, weight = 500, lines = 1)
+                    Row(Modifier.weight(1f).card(16.dp, Raised).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Say("%02d".format(r * 2 + c + 1), size = 12.sp, color = Faint)
+                        Spacer(Modifier.width(10.dp))
+                        Say(w, size = 16.sp, weight = 500, lines = 1)
                     }
                 }
             }
@@ -196,7 +196,7 @@ private fun OfferFingerprint(model: Model, activity: Activity, onDone: () -> Uni
     Spacer(Modifier.height(36.dp))
     Say("Unlock with your fingerprint?", size = 28.sp, weight = 500)
     Spacer(Modifier.height(10.dp))
-    Say("The vault key is sealed by your phone's secure chip and only opens after a fingerprint check. You'll still need the master password now and then, and after a new fingerprint is added.", color = Grey)
+    Say("The vault key is sealed by your phone's secure chip and only opens after a fingerprint check. You'll still type the master password every two weeks, and after a new fingerprint is added.", color = Grey)
     Spacer(Modifier.height(32.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Pill("Not now", Modifier.weight(1f), dark = true, onClick = onDone)
@@ -227,13 +227,17 @@ fun Lock(model: Model, activity: Activity) {
             Spacer(Modifier.height(40.dp))
             DotText("Locked", size = 40.sp)
             Spacer(Modifier.height(8.dp))
-            Say(if (model.prefs.bioLost) "A fingerprint was added to this phone, so OhanPass needs the master password once." else "Type your master password to open the vault.", color = Grey)
+            Say(when {
+                model.prefs.bioLost -> "A fingerprint was added to this phone, so OhanPass needs the master password once."
+                model.bioOn && model.passwordDue -> "It's been two weeks, so type the master password once. It keeps it fresh in your mind."
+                else -> "Type your master password to open the vault."
+            }, color = Grey)
             Spacer(Modifier.height(24.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Field(pw, { pw = it; model.error = null }, "Master password", Modifier.weight(1f), secret = true, hidden = true, mono = true, autoFocus = !model.bioOn, onDone = { if (pw.isNotEmpty()) model.unlock(pw) }, end = {
+                Field(pw, { pw = it; model.error = null }, "Master password", Modifier.weight(1f), secret = true, hidden = true, mono = true, autoFocus = !model.bioOn || model.passwordDue, onDone = { if (pw.isNotEmpty()) model.unlock(pw) }, end = {
                     RoundButton(Icons.ARROW_RIGHT, "Unlock", size = 40.dp, on = pw.isNotEmpty(), enabled = pw.isNotEmpty() && !model.busy) { model.unlock(pw) }
                 })
-                if (model.bioOn) { Spacer(Modifier.width(10.dp)); RoundButton(Icons.FINGER, "Use fingerprint", size = 56.dp, onClick = ::bio) }
+                if (model.bioOn && !model.passwordDue) { Spacer(Modifier.width(10.dp)); RoundButton(Icons.FINGER, "Use fingerprint", size = 56.dp, onClick = ::bio) }
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
