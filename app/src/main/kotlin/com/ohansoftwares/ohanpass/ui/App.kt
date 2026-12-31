@@ -83,6 +83,7 @@ fun App(model: Model, activity: Activity) {
     var emptying by remember { mutableStateOf(false) }
     var qr by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
     var autoLock by remember { mutableStateOf(false) }
     var clipTime by remember { mutableStateOf(false) }
     var changing by remember { mutableStateOf(false) }
@@ -208,7 +209,7 @@ fun App(model: Model, activity: Activity) {
                 State.SETUP.name -> Setup(model, activity, onRestore = ::restore, onPdf = ::kitPdf)
                 State.LOCKED.name -> Lock(model, activity)
                 "new" -> NewPassword(model)
-                else -> Vault(model, activity, onNew = { adding = true }, onAddCode = { addingCode = true }, onPickExport = ::pickExport, onScanTransfer = { scan(ScanFor.CODE) }, onScanForEditor = { scan(ScanFor.EDITOR) }, onTrash = { trashing = true }, onQr = { qr = true }, onHistory = { history = true },
+                else -> Vault(model, activity, onNew = { adding = true }, onAddCode = { addingCode = true }, onPickExport = ::pickExport, onScanTransfer = { scan(ScanFor.CODE) }, onScanForEditor = { scan(ScanFor.EDITOR) }, onTrash = { trashing = true }, onQr = { qr = true }, onHistory = { history = true }, onShare = { model.shared = null; model.error = null; sharing = true },
                     onAutoLock = { autoLock = true }, onClip = { clipTime = true }, onChange = { changing = true }, onNewKit = { newKitAsk = true },
                     onBackup = ::backup, onRestore = ::restore, onEmpty = { emptying = true }, filling = filling, onSetAutofill = onSetAutofill)
             }
@@ -248,6 +249,9 @@ fun App(model: Model, activity: Activity) {
             }
         }
         Panel(qr && item != null, onClose = { qr = false }) { item?.let { WifiQr(it) } }
+        Panel(sharing && item != null, onClose = { sharing = false; model.shared = null; model.error = null }, title = "Share") {
+            item?.let { ShareSheet(model, it, activity, onSave = { name, bytes -> save(name, "application/octet-stream", bytes) }) }
+        }
         Panel(history && item != null, onClose = { history = false }, title = "Earlier") {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).card(24.dp, Raised)) { item?.let { HistoryList(model, it) } }
         }
@@ -282,7 +286,7 @@ fun App(model: Model, activity: Activity) {
         val inc = model.importing
         Panel(inc != null && open, onClose = { model.importing = null }, title = "Import") { inc?.let { IncomingSheet(model, it, ::brought) } }
         val sealed = model.sealedImport
-        Panel(sealed != null && open, onClose = { model.sealedImport = null; model.error = null }, title = "Export password") { sealed?.let { SealedSheet(model, it.first, it.second) } }
+        Panel(sealed != null && open, onClose = { model.sealedImport = null; model.error = null }, title = if (sealed?.first == com.ohansoftwares.ohanpass.core.Share.SOURCE) "Shared with you" else "Export password") { sealed?.let { SealedSheet(model, it.first, it.second) } }
         val incoming = model.incoming
         Panel(incoming != null && model.state != State.LOCKED, onClose = { model.incoming = null; model.error = null }, title = "Restore backup") {
             var secret by remember(incoming) { mutableStateOf("") }
@@ -321,7 +325,7 @@ fun App(model: Model, activity: Activity) {
 /** The open vault: the two tabs, and the pages over them. */
 @Composable
 private fun Vault(
-    model: Model, activity: Activity, onNew: () -> Unit, onAddCode: () -> Unit, onPickExport: () -> Unit, onScanTransfer: () -> Unit, onScanForEditor: () -> Unit, onTrash: () -> Unit, onQr: () -> Unit, onHistory: () -> Unit,
+    model: Model, activity: Activity, onNew: () -> Unit, onAddCode: () -> Unit, onPickExport: () -> Unit, onScanTransfer: () -> Unit, onScanForEditor: () -> Unit, onTrash: () -> Unit, onQr: () -> Unit, onHistory: () -> Unit, onShare: () -> Unit,
     onAutoLock: () -> Unit, onClip: () -> Unit, onChange: () -> Unit, onNewKit: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onEmpty: () -> Unit,
     filling: Boolean, onSetAutofill: () -> Unit,
 ) {
@@ -347,7 +351,7 @@ private fun Vault(
             is Edit -> model.editing?.let { Editor(model, it, onScan = onScanForEditor) }
             is Open -> model.contents.items.firstOrNull { it.id == s.id }?.let { i ->
                 // With codes locked, editing an item with a code asks first: the editor shows the code and its key.
-                ItemPage(model, i, activity, onEdit = { if (model.codesLocked && i.otp != null) askCodes(model, activity) else model.editing = i }, onDelete = onTrash, onQr = onQr, onHistory = onHistory)
+                ItemPage(model, i, activity, onEdit = { if (model.codesLocked && i.otp != null) askCodes(model, activity) else model.editing = i }, onDelete = onTrash, onQr = onQr, onHistory = onHistory, onShare = onShare)
             }
             is Page -> when (s.name) {
                 "trash" -> TrashPage(model, onEmpty)

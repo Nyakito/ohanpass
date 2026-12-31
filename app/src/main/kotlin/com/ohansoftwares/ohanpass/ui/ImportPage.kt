@@ -35,6 +35,7 @@ private val SOURCES = listOf(
     Source("Chrome", "Passwords", "Settings › Password Manager › Settings › Export passwords. You get a .csv file."),
     Source("1Password", "Passwords and codes", "On a computer: File › Export › your account, as CSV."),
     Source("Proton Pass", "Passwords and codes", "Settings › Export, as CSV."),
+    Source("Someone's OhanPass share", "One item", "Pick the .ohanshare file they sent you, or scan the QR code on their screen with Scan transfer QR codes. Then type the five words they gave you."),
     Source("Any other app", "Passwords or codes", "A .csv file with name, url, username and password columns, or a file of otpauth:// links, one a line."),
 )
 
@@ -75,7 +76,10 @@ fun IncomingSheet(model: Model, inc: Incoming, onDone: (deleteFile: Boolean) -> 
     val cards = h.items.count { it.kind == Kind.CARD }
     val addresses = h.items.count { it.kind == Kind.ADDRESS }
     val other = h.items.size - h.items.count { it.kind == Kind.LOGIN || it.kind == Kind.CODE || it.kind == Kind.CARD || it.kind == Kind.ADDRESS }
-    Say("From ${h.source}: " + listOfNotNull(
+    val share = h.source == com.ohansoftwares.ohanpass.core.Share.SOURCE
+    if (share) h.items.firstOrNull()?.let { i ->
+        Say("Shared with you: ${i.title}, ${if (i.kind == Kind.ADDRESS) "an" else "a"} ${i.kind.label.lowercase().replace("2fa", "2FA").replace("wi-fi", "Wi-Fi")}${if (i.otp != null && i.kind != Kind.CODE) " with its 2FA code" else ""}.", size = 16.sp)
+    } else Say("From ${h.source}: " + listOfNotNull(
         logins.takeIf { it > 0 }?.let { "$it login${if (it == 1) "" else "s"}" },
         codes.takeIf { it > 0 }?.let { "$it 2FA code${if (it == 1) "" else "s"}" },
         cards.takeIf { it > 0 }?.let { "$it card${if (it == 1) "" else "s"}" },
@@ -95,8 +99,8 @@ fun IncomingSheet(model: Model, inc: Incoming, onDone: (deleteFile: Boolean) -> 
     if (inc.file != null && !sealed) {
         Row(Modifier.fillMaxWidth().press(sink = 0.98f) { delete = !delete }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Say("Delete the export file after", size = 15.sp)
-                Say("It holds everything unsealed", size = 13.sp, color = Grey)
+                Say(if (share) "Delete the share file after" else "Delete the export file after", size = 15.sp)
+                Say(if (share) "Once it's in your vault, the file isn't needed" else "It holds everything unsealed", size = 13.sp, color = Grey)
             }
             Toggle(delete) { delete = it }
         }
@@ -112,9 +116,10 @@ fun IncomingSheet(model: Model, inc: Incoming, onDone: (deleteFile: Boolean) -> 
 @Composable
 fun SealedSheet(model: Model, source: String, bytes: ByteArray) {
     var pw by remember(bytes) { mutableStateOf("") }
-    Say("This $source export has a password. Type the one you chose when you exported it.", color = Grey)
+    val share = source == com.ohansoftwares.ohanpass.core.Share.SOURCE
+    Say(if (share) "Someone shared an item with you. Type the five words they gave you." else "This $source export has a password. Type the one you chose when you exported it.", color = Grey)
     Spacer(Modifier.height(16.dp))
-    Field(pw, { pw = it; model.error = null }, "Export password", secret = true, hidden = true, peek = true, mono = true, onDone = { if (pw.isNotEmpty()) model.readImport(bytes, null, pw) })
+    Field(pw, { pw = it; model.error = null }, if (share) "The five words" else "Export password", secret = true, hidden = !share, peek = !share, mono = !share, onDone = { if (pw.isNotEmpty()) model.readImport(bytes, null, pw) })
     model.error?.let { Spacer(Modifier.height(10.dp)); Say(it, color = Red, size = 14.sp) }
     Spacer(Modifier.height(16.dp))
     Pill(if (model.busy) "Opening…" else "Open", Modifier.fillMaxWidth(), enabled = pw.isNotEmpty() && !model.busy) { model.readImport(bytes, null, pw) }

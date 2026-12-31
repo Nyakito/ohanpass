@@ -40,6 +40,7 @@ object Import {
     fun read(bytes: ByteArray, password: String? = null): Haul {
         val text = bytes.decodeToString().removePrefix("﻿")
         val t = text.trimStart()
+        if (Share.isShare(t)) return share(t, password)
         if (t.startsWith("{") || t.startsWith("[")) {
             val root = runCatching { json.parseToJsonElement(t) }.getOrNull() as? JsonObject ?: throw CantImport("That file isn't one OhanPass can read")
             return when {
@@ -55,6 +56,16 @@ object Import {
         if (Regex("otpauth(-migration)?://", RegexOption.IGNORE_CASE).containsMatchIn(t.take(4096)) && !looksLikeCsvHeader(t)) return links(t)
         if (looksLikeCsvHeader(t)) return csv(t)
         throw CantImport("That file isn't one OhanPass can read")
+    }
+
+    /** An item someone shared: it opens with the words they gave you. */
+    private fun share(text: String, words: String?): Haul {
+        if (words == null) throw NeedsPassword(Share.SOURCE)
+        val w = Share.read(words) ?: throw WrongKey()
+        val item = try { Share.open(text, w, System.currentTimeMillis()) } catch (e: Share.Expired) {
+            throw CantImport("This share expired on " + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(e.at)) + ". Ask for a new one.")
+        }
+        return Haul(Share.SOURCE, listOf(item))
     }
 
     // ---------- Codes ----------

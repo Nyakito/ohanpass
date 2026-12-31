@@ -7,7 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
 
-/** Files leave the app only when you save or email a backup, or save an Emergency Kit. */
+/** Files leave the app only when you save or email a backup, save an Emergency Kit, or send a sealed share. */
 object Files {
     /**
      * An email with the sealed backup attached, for the mail app you pick. The file waits in the
@@ -25,6 +25,23 @@ object Files {
             clipData = ClipData.newRawUri(name, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+    }
+
+    /**
+     * A sealed share for the app you pick: a chat, mail, Bluetooth or Nearby Share. It waits in
+     * the cache, replaced by the next share; it opens only with the words, which don't go with it.
+     */
+    fun share(c: Context, name: String, text: String): Intent {
+        val dir = java.io.File(c.cacheDir, "share").apply { deleteRecursively(); mkdirs() }
+        val file = java.io.File(dir, name).apply { writeText(text) }
+        val uri = androidx.core.content.FileProvider.getUriForFile(c, c.packageName + ".mail", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return Intent.createChooser(send, "Send $name")
     }
 
     /**

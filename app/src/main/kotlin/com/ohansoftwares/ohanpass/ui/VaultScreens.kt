@@ -139,7 +139,7 @@ fun secretName(i: Item) = when (i.kind) { Kind.CARD -> "Card number"; Kind.ADDRE
 // ---------- One item ----------
 
 @Composable
-fun ItemPage(model: Model, i: Item, activity: android.app.Activity, onEdit: () -> Unit, onDelete: () -> Unit, onQr: () -> Unit, onHistory: () -> Unit) {
+fun ItemPage(model: Model, i: Item, activity: android.app.Activity, onEdit: () -> Unit, onDelete: () -> Unit, onQr: () -> Unit, onHistory: () -> Unit, onShare: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp)) {
         Header("", onBack = { model.openId = null }) {
@@ -207,6 +207,9 @@ fun ItemPage(model: Model, i: Item, activity: android.app.Activity, onEdit: () -
             // To move the code to another phone or app: its setup QR code, shown only when asked.
             Pill("Show setup QR code", Modifier.fillMaxWidth().padding(horizontal = 16.dp), dark = true, onClick = onQr)
         }
+        // One item for someone else, sealed with five words: never the rest of the vault.
+        Spacer(Modifier.height(10.dp))
+        Pill("Share with someone", Modifier.fillMaxWidth().padding(horizontal = 16.dp), dark = true, onClick = onShare)
         if (i.kind == Kind.LOGIN && i.urls.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
             Group(if (i.urls.size > 1) "Websites" else "Website") {

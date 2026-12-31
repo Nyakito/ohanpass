@@ -7,6 +7,7 @@ import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ohansoftwares.ohanpass.core.Share
 import com.ohansoftwares.ohanpass.core.CantImport
 import com.ohansoftwares.ohanpass.core.Contents
 import com.ohansoftwares.ohanpass.core.Sync
@@ -363,7 +364,8 @@ class Model(
     /** A file opened or shared from another app: an OhanPass backup, or another app's export. */
     fun peek(bytes: ByteArray, uri: android.net.Uri? = null, backupOnly: Boolean = false) {
         incoming = try { VaultFile.decode(bytes.decodeToString()) } catch (e: NotAVault) {
-            if (backupOnly || state == State.SETUP) note = "That isn't an OhanPass backup" else readImport(bytes, uri)
+            if (state == State.SETUP && Share.isShare(bytes.decodeToString())) note = "Make your vault first, then open the share again"
+            else if (backupOnly || state == State.SETUP) note = "That isn't an OhanPass backup" else readImport(bytes, uri)
             null
         } catch (e: NewerVault) { note = e.message; null }
     }
@@ -587,6 +589,8 @@ class Model(
     fun link(text: String, from: ScanFor = ScanFor.CODE): Boolean {
         if (state != State.OPEN) { pendingLink = text; return true }
         val t = text.trim()
+        // An item someone shared, scanned off their screen: it asks for their words next.
+        if (Share.isShare(t)) { scanning = null; readImport(t.toByteArray(), null); return true }
         if (Migration.isMigration(t)) {
             val b = Migration.read(t) ?: run { note = "That transfer code couldn't be read"; return false }
             val tr = transfer?.takeIf { it.id == b.id && it.size == b.size } ?: Transfer(b.id, b.size, emptyMap(), 0)
@@ -690,9 +694,17 @@ class Model(
             sealedImport = null
             offer(h, uri ?: sealedUri)
         } catch (e: NeedsPassword) { sealedImport = e.source to bytes; sealedUri = uri }
-        catch (e: WrongKey) { error = "That's not the password for this export" }
+        catch (e: WrongKey) { error = if (sealedImport?.first == Share.SOURCE) "Those words don't open this share" else "That's not the password for this export" }
         catch (e: CantImport) { note = e.message; sealedImport = null }
         catch (e: Exception) { note = "That file couldn't be read"; sealedImport = null }
+    }
+
+    /** The share just made, with its words, until its panel closes. */
+    var shared by mutableStateOf<Share.Made?>(null)
+
+    /** Seals one item for someone else. A 2FA code goes with it only if asked, and never while codes are locked. */
+    fun makeShare(i: Item, days: Int, withCode: Boolean) = work {
+        shared = withContext(Dispatchers.Default) { Share.make(i, days, withCode && !codesLocked, now()) }
     }
 
     private fun offer(h: Haul, uri: android.net.Uri?) {
