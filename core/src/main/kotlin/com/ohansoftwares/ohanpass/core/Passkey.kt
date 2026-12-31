@@ -41,6 +41,11 @@ data class Passkey(
     val key: String,
     val created: Long = 0,
     val used: Long = 0,
+    /**
+     * The sign count. Passkeys made here stay at 0, as synced passkeys do. One brought in from
+     * another app that counted keeps counting up, because a site that saw a count may refuse a lower one.
+     */
+    val counter: Long = 0,
 )
 
 /**
@@ -109,9 +114,21 @@ object WebAuthn {
     // Flags: user present, user verified, backup eligible, backed up (it lives in the vault, which you back up), attested data.
     private const val UP = 0x01; private const val UV = 0x04; private const val BE = 0x08; private const val BS = 0x10; private const val AT = 0x40
 
-    private fun authData(rpId: String, verified: Boolean, attested: ByteArray?): ByteArray {
+    /** The count to sign with now: 0 for a passkey that never counted, else past both its last count and the time in seconds. */
+    fun count(p: Passkey, now: Long): Long = if (p.counter <= 0) 0 else maxOf(p.counter + 1, now / 1000).coerceAtMost(0xFFFFFFFFL)
+
+    /** Whether [key] (PKCS#8, base64url) is a P-256 private key, the only kind OhanPass signs with. */
+    fun usable(key: String): Boolean = runCatching {
+        val k = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(unb64(key))) as java.security.interfaces.ECPrivateKey
+        k.params.curve.field.fieldSize == 256 && k.params.order == P256_ORDER
+    }.getOrDefault(false)
+
+    private val P256_ORDER = java.math.BigInteger("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16)
+
+    private fun authData(rpId: String, verified: Boolean, attested: ByteArray?, count: Long = 0): ByteArray {
         val flags = UP or BE or BS or (if (verified) UV else 0) or (if (attested != null) AT else 0)
-        return sha256(rpId.toByteArray()) + byteArrayOf(flags.toByte(), 0, 0, 0, 0) + (attested ?: ByteArray(0))
+        val c = byteArrayOf((count ushr 24).toByte(), (count ushr 16).toByte(), (count ushr 8).toByte(), count.toByte())
+        return sha256(rpId.toByteArray()) + byteArrayOf(flags.toByte()) + c + (attested ?: ByteArray(0))
     }
 
     private fun coord(n: BigInteger): ByteArray {
@@ -160,8 +177,8 @@ object WebAuthn {
      * the client data is built here, naming the app's own origin, so an app can't pass off a
      * hash that claims to be some website.
      */
-    fun sign(p: Passkey, r: Get, origin: String, pkg: String?, clientDataHash: ByteArray?, verified: Boolean): String {
-        val data = authData(p.rpId, verified, null)
+    fun sign(p: Passkey, r: Get, origin: String, pkg: String?, clientDataHash: ByteArray?, verified: Boolean, now: Long = System.currentTimeMillis()): String {
+        val data = authData(p.rpId, verified, null, count(p, now))
         val client = clientData("webauthn.get", r.challenge, origin, pkg)
         val key = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(unb64(p.key)))
         val hash = clientDataHash?.takeIf { origin.startsWith("https://") } ?: sha256(client)

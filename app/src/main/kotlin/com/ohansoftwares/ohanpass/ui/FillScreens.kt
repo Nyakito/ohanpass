@@ -42,7 +42,7 @@ import androidx.compose.foundation.verticalScroll
 fun FillSetup(onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Keyhole(Modifier.align(Alignment.CenterHorizontally), size = 110.dp)
+        KeyDial(Modifier.align(Alignment.CenterHorizontally), size = 110.dp)
         Spacer(Modifier.height(24.dp))
         DotText("No vault yet", size = 26.sp)
         Spacer(Modifier.height(8.dp))

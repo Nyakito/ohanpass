@@ -35,7 +35,7 @@ object Vault {
     fun used(c: Contents, id: String, now: Long) = change(c, id) { it.copy(used = now) }
     /** Marks one of a login's passkeys used, without counting as an edit. */
     fun usedKey(c: Contents, id: String, key: String, now: Long) =
-        change(c, id) { i -> i.copy(used = now, passkeys = i.passkeys.map { if (it.id == key) it.copy(used = now) else it }) }
+        change(c, id) { i -> i.copy(used = now, passkeys = i.passkeys.map { if (it.id == key) it.copy(used = now, counter = WebAuthn.count(it, now)) else it }) }
     fun trash(c: Contents, id: String, now: Long) = change(c, id) { it.copy(trashed = now.coerceAtLeast(1), modified = it.stamp(now)) }
     fun restore(c: Contents, id: String, now: Long) = change(c, id) { it.copy(trashed = 0, modified = it.stamp(now)) }
     fun delete(c: Contents, id: String, now: Long) = forget(c, now) { it.id == id }
@@ -97,7 +97,7 @@ object Vault {
         val base = if (b.modified > a.modified) b else a
         val keys = (a.passkeys + b.passkeys).groupBy { it.id }
             .filterKeys { "key:$it" !in deleted }
-            .map { (_, same) -> same.maxBy { it.used }.copy(used = same.maxOf { it.used }) }
+            .map { (_, same) -> same.maxBy { it.used }.copy(used = same.maxOf { it.used }, counter = same.maxOf { it.counter }) }
         val otp = base.otp?.let { o ->
             val other = listOf(a.otp, b.otp).filterNotNull().filter { it.secret == o.secret }
             o.copy(counter = other.maxOf { it.counter })
@@ -176,8 +176,12 @@ object Vault {
             }
             val same = live().firstOrNull { it.kind == i.kind && sameEntry(it, i) }
             if (same != null) {
-                if (otp != null && same.otp == null) { items = items.map { if (it.id == same.id) it.copy(otp = otp, modified = it.stamp(now)) else it }.toMutableList(); attached++ }
-                else skipped++
+                // What the login here lacks comes onto it: the code, and passkeys it doesn't have.
+                val code = otp?.takeIf { same.otp == null }
+                val keys = i.passkeys.filter { k -> items.none { h -> h.passkeys.any { it.id == k.id } } }
+                if (code != null || keys.isNotEmpty()) {
+                    items = items.map { if (it.id == same.id) it.copy(otp = code ?: it.otp, passkeys = it.passkeys + keys, modified = it.stamp(now)) else it }.toMutableList(); attached++
+                } else skipped++
                 continue
             }
             items += i.copy(id = Item.newId(), otp = otp, created = now, modified = now); added++

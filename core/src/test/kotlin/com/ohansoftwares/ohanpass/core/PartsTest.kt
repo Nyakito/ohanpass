@@ -101,7 +101,11 @@ class PartsTest {
         assertEquals(2, s("Orbit candle 7").score, "two words and a digit is fair, not strong")
         assertTrue(s("Juniper-Static-Harbor-61").score >= 3)
         assertTrue(s("orbit-candle-mosaic-7-ladder").score >= 3)
-        assertTrue(s(Generator.make(Recipe(length = 20))).score == 4)
+        // Random letters aren't a cheap "unknown word": every generated password is very strong.
+        repeat(500) { val p = Generator.make(Recipe(length = 20)); assertEquals(4, s(p).score, p) }
+        // But a name and a year still read as one.
+        assertTrue(s("Jonathan1990").score <= 2)
+        assertTrue(s("Nairobi2026!").score <= 2)
         assertEquals("instantly", s("123456").time)
         assertEquals("One of the most used passwords", s("letmein").hint)
         assertNull(s(Generator.make(Recipe())).hint)

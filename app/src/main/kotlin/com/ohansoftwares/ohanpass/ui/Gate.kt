@@ -86,7 +86,7 @@ fun Setup(model: Model, activity: Activity, onRestore: () -> Unit, onPdf: (List<
 
 @Composable
 private fun Welcome(onMake: () -> Unit, onRestore: () -> Unit) = Screen {
-    Keyhole(Modifier.align(Alignment.CenterHorizontally), size = 168.dp)
+    KeyDial(Modifier.align(Alignment.CenterHorizontally), size = 168.dp)
     Spacer(Modifier.height(36.dp))
     DotText("OhanPass", size = 44.sp)
     Spacer(Modifier.height(12.dp))
@@ -135,7 +135,7 @@ private fun ConfirmPassword(password: String, busy: Boolean, onBack: () -> Unit,
     var again by remember { mutableStateOf("") }
     val match = again == password
     if (busy) {
-        Keyhole(Modifier.align(Alignment.CenterHorizontally), working = true)
+        KeyDial(Modifier.align(Alignment.CenterHorizontally), working = true)
         Spacer(Modifier.height(28.dp))
         Say("Sealing your vault", Modifier.fillMaxWidth(), size = 22.sp, weight = 500, align = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
@@ -223,7 +223,7 @@ fun Lock(model: Model, activity: Activity) {
     LaunchedEffect(Unit) { if (model.bioOn) bio() }
     Box(Modifier.fillMaxSize()) {
         Screen {
-            Keyhole(Modifier.align(Alignment.CenterHorizontally), size = 150.dp, working = model.busy)
+            KeyDial(Modifier.align(Alignment.CenterHorizontally), size = 150.dp, working = model.busy)
             Spacer(Modifier.height(40.dp))
             DotText("Locked", size = 40.sp)
             Spacer(Modifier.height(8.dp))

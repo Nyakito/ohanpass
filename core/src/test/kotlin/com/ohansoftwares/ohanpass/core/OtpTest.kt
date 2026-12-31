@@ -196,6 +196,29 @@ class OtpTest {
         assertFailsWith<CantImport> { Import.read("just some text".toByteArray()) }
     }
 
+    /** The shapes of real exports: 1Password 8 (as pass-import's test data has it) and Proton Pass (as its export code writes it). */
+    @Test fun realExportShapes() {
+        val op = Import.read(("Title,Url,Username,Password,OTPAuth,Favorite,Archived,Tags,Notes\n" +
+            "\"mastodon.social\",\"https://mastodon.social/\",\"me\",\"D<IN,eT\",\"\",\"true\",\"false\",\"\",\"\"\n" +
+            "\"old bank\",\"https://bank.example\",\"me\",\"pw\",\"\",\"false\",\"true\",\"\",\"\"\n" +
+            "\"empty entry\",\"\",\"\",\"\",\"\",\"false\",\"false\",\"\",\"\"\n" +
+            "\"note\",\"\",\"\",\"\",\"\",\"false\",\"false\",\"\",\"A note\non two lines\"\n").toByteArray())
+        assertEquals("1Password", op.source)
+        assertEquals(listOf(Kind.LOGIN, Kind.LOGIN, Kind.NOTE), op.items.map { it.kind })
+        assertTrue(op.items[0].favourite); assertEquals("D<IN,eT", op.items[0].password)
+        assertEquals(listOf("Archived"), op.items[1].tags)
+        assertEquals("A note\non two lines", op.items[2].note)
+        assertEquals(1, op.skipped)
+
+        val proton = Import.read(("type,name,url,autofillUrls,email,username,password,note,totp,createTime,modifyTime,vault\n" +
+            "login,GitHub,\"https://github.com, https://gist.github.com\",\"[\"\"https://github.com\"\"]\",me@mail.com,me,pw,,otpauth://totp/GitHub:me?secret=JBSWY3DPEHPK3PXP&issuer=GitHub,1714000000,1714000000,Personal\n" +
+            "note,Locker,,,,,,14-2-7,,1714000000,1714000000,Personal\n").toByteArray())
+        assertEquals("Proton Pass", proton.source)
+        val gh = proton.items[0]
+        assertEquals("me", gh.username); assertEquals(listOf("https://github.com", "https://gist.github.com"), gh.urls); assertNotNull(gh.otp)
+        assertEquals(Kind.NOTE, proton.items[1].kind); assertEquals("14-2-7", proton.items[1].note)
+    }
+
     @Test fun linkLists() {
         val h = Import.read("otpauth://totp/A:me?secret=JBSWY3DPEHPK3PXP\n\notpauth://totp/B?secret=bad!\n".toByteArray())
         assertEquals(1, h.items.size); assertEquals(1, h.skipped)

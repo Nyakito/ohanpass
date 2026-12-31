@@ -157,7 +157,8 @@ object Import {
                 1 -> {
                     val l = b.obj("login") ?: JsonObject(emptyMap())
                     val urls = (l["uris"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("uri")?.trim()?.takeIf(String::isNotEmpty) }
-                    login(base, l.str("username"), l.str("password"), urls, l.str("totp"))
+                    val keys = (l["fido2Credentials"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::bitwardenKey) }
+                    login(base, l.str("username"), l.str("password"), urls, l.str("totp")).copy(passkeys = keys)
                 }
                 2 -> base
                 3 -> {
@@ -172,6 +173,30 @@ object Import {
         return Haul("Bitwarden", items.map(::titled), skipped)
     }
 
+    /**
+     * A Bitwarden passkey. Its ID is a UUID written as text, or "b64." and the ID in base64url;
+     * the key is PKCS#8 and the user handle base64url. Only P-256 keys come in.
+     */
+    private fun bitwardenKey(k: JsonObject): Passkey? {
+        val raw = k.str("credentialId").trim()
+        val id = when {
+            raw.startsWith("b64.") -> runCatching { WebAuthn.b64(WebAuthn.unb64(raw.removePrefix("b64."))) }.getOrNull()
+            UUID.matches(raw) -> WebAuthn.b64(hex(raw.replace("-", "")))
+            else -> null
+        } ?: return null
+        val key = runCatching { WebAuthn.b64(WebAuthn.unb64(k.str("keyValue"))) }.getOrNull() ?: return null
+        if (!WebAuthn.usable(key) || k.str("rpId").isBlank()) return null
+        val user = runCatching { WebAuthn.b64(WebAuthn.unb64(k.str("userHandle"))) }.getOrDefault("")
+        return Passkey(
+            id = id, rpId = k.str("rpId").trim(), rpName = k.str("rpName"), userId = user, userName = k.str("userName"),
+            displayName = k.str("userDisplayName"), key = key,
+            created = runCatching { java.time.Instant.parse(k.str("creationDate")).toEpochMilli() }.getOrDefault(0),
+            counter = k.str("counter").toLongOrNull()?.coerceAtLeast(0) ?: 0,
+        )
+    }
+
+    private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
     private val COLUMNS = mapOf(
         "title" to listOf("name", "title"),
         "url" to listOf("url", "login_uri", "website", "uri", "urls", "web site", "login url"),
@@ -182,6 +207,7 @@ object Import {
         "totp" to listOf("totp", "login_totp", "otpauth", "otp", "one-time password", "2fa", "otp secret"),
         "favourite" to listOf("favorite", "favourite"),
         "tags" to listOf("tags"),
+        "archived" to listOf("archived"),
         "folder" to listOf("folder", "grouping", "group"),
         "type" to listOf("type"),
         "fields" to listOf("fields"),
@@ -202,7 +228,9 @@ object Import {
         for (r in rows.drop(1)) {
             fun v(k: String) = at[k]?.let(r::getOrNull)?.trim().orEmpty()
             val type = v("type").lowercase()
-            val tags = (v("tags").split(',', ';').map { it.trim() } + v("folder").replace('\\', '/').substringAfterLast('/').trim()).filter(String::isNotEmpty).distinct()
+            // 1Password's archive isn't a trash: archived items come in, tagged so they can be found.
+            val archived = if (v("archived").equals("true", true) || v("archived") == "1") listOf("Archived") else emptyList()
+            val tags = (v("tags").split(',', ';').map { it.trim() } + v("folder").replace('\\', '/').substringAfterLast('/').trim() + archived).filter(String::isNotEmpty).distinct()
             val extras = v("fields").lines().mapNotNull { l -> l.indexOf(": ").takeIf { it > 0 }?.let { Extra(l.substring(0, it), l.substring(it + 2)) } }
             val base = Item(Item.newId(), Kind.NOTE, v("title"), note = v("note"), favourite = v("favourite").let { it == "1" || it.equals("true", true) }, tags = tags, extras = extras)
             when {
@@ -210,7 +238,11 @@ object Import {
                 type.isEmpty() || type == "login" -> {
                     val urls = v("url").split(',', '\n').map(String::trim).filter(String::isNotEmpty)
                     val user = v("username").ifEmpty { v("email") }
-                    if (user.isEmpty() && v("password").isEmpty() && v("totp").isEmpty()) { skipped++; continue }
+                    if (user.isEmpty() && v("password").isEmpty() && v("totp").isEmpty()) {
+                        // With no type column (1Password's CSV), a row with only a note is a note.
+                        if (type.isEmpty() && base.note.isNotBlank()) items += base else skipped++
+                        continue
+                    }
                     items += login(base, user, v("password"), urls, v("totp"))
                 }
                 else -> skipped++

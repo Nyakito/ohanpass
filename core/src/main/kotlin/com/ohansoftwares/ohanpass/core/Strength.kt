@@ -64,13 +64,30 @@ object Strength {
             if (subs > 0) common[unleet]?.let { out[j] += i to log2(it + 1.0) + variation }
             if (j - i >= 4 && (sub in Words.set || unleet in Words.set)) out[j] += i to log2(Words.list.size.toDouble()) + variation
             // A run of letters may be a word from a bigger dictionary than ours, which attackers have.
-            if (j - i <= 12 && raw.all(Char::isLetter)) out[j] += i to log2(50_000.0) + caseBits(raw)
+            if (j - i <= 12 && wordLike(raw)) out[j] += i to log2(50_000.0) + caseBits(raw)
             if (j - i >= 4 && rows.any { it.contains(sub) || it.reversed().contains(sub) }) out[j] += i to log2(100.0 * (j - i))
             if (sub.all { it == sub[0] }) out[j] += i to log2(pool(raw).toDouble()) + log2((j - i).toDouble())
             if (sequence(sub)) out[j] += i to log2(52.0) + log2((j - i).toDouble())
             if (j - i == 4 && sub.all(Char::isDigit) && sub.toInt() in 1900..2039) out[j] += i to log2(140.0)
         }
         return out
+    }
+
+    /**
+     * Letters that could be a word not in the lists (a name, a place): written one way (lower,
+     * Capitalised or UPPER), with vowels, and no long run of consonants. Random letters rarely are,
+     * so they aren't priced as one cheap word.
+     */
+    private fun wordLike(raw: String): Boolean {
+        if (!raw.all(Char::isLetter)) return false
+        val tail = raw.drop(1)
+        if (!(raw.all(Char::isLowerCase) || raw.all(Char::isUpperCase) || raw[0].isUpperCase() && tail.all(Char::isLowerCase))) return false
+        val l = raw.lowercase()
+        val vowels = l.count { it in "aeiouy" }
+        if (vowels == 0 || vowels * 4 < l.length) return false
+        var run = 0
+        for (c in l) { run = if (c in "aeiouy") 0 else run + 1; if (run > 3) return false }
+        return true
     }
 
     private fun sequence(s: String): Boolean {

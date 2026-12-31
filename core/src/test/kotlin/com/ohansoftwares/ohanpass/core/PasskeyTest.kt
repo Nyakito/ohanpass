@@ -97,4 +97,42 @@ class PasskeyTest {
         assertFalse(WebAuthn.allowed("example.com", "http://example.com"))
         assertFailsWith<WebAuthn.Refused> { WebAuthn.create(create.replace("-7}", "-257}"), null) }
     }
+
+    @Test fun bitwardenPasskeysComeInAndStillSign() {
+        val gen = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(java.security.spec.ECGenParameterSpec("secp256r1")) }
+        val pair = gen.generateKeyPair()
+        val pkcs8 = WebAuthn.b64(pair.private.encoded)
+        val rsa = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(1024) }.generateKeyPair()
+        fun cred(id: String, key: String, counter: String) = """{"credentialId":"$id","keyType":"public-key","keyAlgorithm":"ECDSA","keyCurve":"P-256",
+            "keyValue":"$key","rpId":"webauthn.io","userHandle":"dXNlcg","userName":"ann","counter":"$counter","rpName":"webauthn.io",
+            "userDisplayName":"Ann","discoverable":"true","creationDate":"2026-05-01T10:00:00.000Z"}"""
+        val h = Import.read("""{"encrypted":false,"items":[{"type":1,"name":"webauthn.io","login":{"username":"ann","password":"",
+            "uris":[{"uri":"https://webauthn.io"}],"fido2Credentials":[
+            ${cred("0e7a6c1f-3b2d-4c5e-9f8a-1b2c3d4e5f60", pkcs8, "0")},
+            ${cred("b64.AQIDBA", pkcs8, "41")},
+            ${cred("not-an-id", pkcs8, "0")},
+            ${cred("1e7a6c1f-3b2d-4c5e-9f8a-1b2c3d4e5f60", WebAuthn.b64(rsa.private.encoded), "0")}]}}]}""".toByteArray())
+        val keys = h.items.single().passkeys
+        assertEquals(2, keys.size, "a bad ID and a key that isn't P-256 are left out")
+        assertEquals(WebAuthn.b64(byteArrayOf(0x0e, 0x7a, 0x6c, 0x1f, 0x3b, 0x2d, 0x4c, 0x5e, 0x9f.toByte(), 0x8a.toByte(), 0x1b, 0x2c, 0x3d, 0x4e, 0x5f, 0x60)), keys[0].id)
+        assertEquals("AQIDBA", keys[1].id)
+        assertEquals("dXNlcg", keys[0].userId); assertEquals("Ann", keys[0].displayName)
+        assertEquals(java.time.Instant.parse("2026-05-01T10:00:00Z").toEpochMilli(), keys[0].created)
+        assertEquals(41, keys[1].counter)
+        // A counting passkey signs with a higher count, and the signature checks out with the original public key.
+        val r = WebAuthn.Get("webauthn.io", "Y2hhbGxlbmdl", emptyList())
+        val now = 1_798_000_000_000L
+        val answer = WebAuthn.sign(keys[1], r, "https://webauthn.io", null, null, verified = true, now = now)
+        val data = WebAuthn.unb64(field(answer, "response", "authenticatorData"))
+        val count = data.copyOfRange(33, 37).fold(0L) { a, b -> (a shl 8) or (b.toLong() and 0xff) }
+        assertEquals(now / 1000, count)
+        val cd = WebAuthn.unb64(field(answer, "response", "clientDataJSON"))
+        assertTrue(Signature.getInstance("SHA256withECDSA").run { initVerify(pair.public); update(data + sha(cd)); verify(WebAuthn.unb64(field(answer, "response", "signature"))) })
+        assertEquals(0, WebAuthn.count(keys[0], now), "a passkey that never counted stays at 0")
+        // Brought into a vault that has the login already, the passkeys go onto it.
+        val here = Contents(listOf(Item("a", Kind.LOGIN, "webauthn.io", username = "ann", password = "", urls = listOf("https://webauthn.io"))))
+        val b = Vault.bring(here, h.items, now)
+        assertEquals(1, b.attached); assertEquals(2, b.contents.items.single().passkeys.size)
+        assertEquals(1, Vault.bring(b.contents, h.items, now).skipped, "and not twice")
+    }
 }

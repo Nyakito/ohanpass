@@ -92,35 +92,35 @@ fun StrengthDots(bits: Double, modifier: Modifier = Modifier, count: Int = 24) {
 }
 
 /**
- * The dot-matrix keyhole on the lock screen. While [working] a light runs down through it;
- * [opening] (0 to 1) spreads the dots out and away as the vault opens.
+ * OhanPass's mark: a key whose bow is the 2FA dial, drawn in dots as on the app icon. The red end
+ * of the dial ticks round once a second like a code's countdown; while [working] it spins. [opening]
+ * (0 to 1) spreads the dots out and away as the vault opens.
  */
 @Composable
-fun Keyhole(modifier: Modifier = Modifier, size: Dp = 132.dp, working: Boolean = false, opening: Float = 0f) {
-    val pulse = rememberInfiniteTransition(label = "keyhole")
-    val t by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(if (working) 900 else 3200, easing = LinearEasing), RepeatMode.Restart), label = "t")
-    val dots = remember {
-        // A round head over a narrow neck that widens to the foot, on a grid of dots 2.4 units apart.
-        buildList {
-            for (j in -8..8) for (i in -8..8) {
-                val x = i * 2.4f; val y = j * 2.4f
-                val head = x * x + (y + 8) * (y + 8) <= 9.5f * 9.5f
-                val stem = y in -2f..19f && kotlin.math.abs(x) <= 2.6f + (y + 2) / 21f * 6.4f
-                if (head || stem) add(Offset(x, y))
-            }
-        }
+fun KeyDial(modifier: Modifier = Modifier, size: Dp = 132.dp, working: Boolean = false, opening: Float = 0f) {
+    val turn = rememberInfiniteTransition(label = "dial")
+    // One turn is 12 ticks: 12 seconds resting, about a second while working.
+    val t by turn.animateFloat(0f, 12f, infiniteRepeatable(tween(if (working) 1100 else 12_000, easing = LinearEasing), RepeatMode.Restart), label = "t")
+    val ring = remember {
+        // The icon's grid: the dial's 12 dots round (39, 54), the shaft along y = 54, two teeth; centred on (54, 54).
+        List(12) { i -> val a = -Math.PI / 2 + 2 * Math.PI * i / 12; Offset((39 + 12 * kotlin.math.cos(a) - 54).toFloat(), (12 * kotlin.math.sin(a)).toFloat()) }
     }
-    Canvas(modifier.size(size).semantics { contentDescription = "Keyhole" }) {
-        val unit = this.size.minDimension / 42f
+    val key = remember { listOf(57f, 63f, 69f, 75f, 81f).map { Offset(it - 54, 0f) } + listOf(Offset(21f, 6f), Offset(27f, 6f), Offset(27f, 12f)) }
+    Canvas(modifier.size(size).semantics { contentDescription = "OhanPass" }) {
+        val unit = this.size.minDimension / 62f
         val c = Offset(this.size.width / 2, this.size.height / 2)
-        for (d in dots) {
-            val p = c + d * unit
-            val spread = d * unit * (opening * 2.2f)
-            // A wave runs top to bottom; while working it's quick and bright.
-            val row = (d.y + 18) / 36f
-            val wave = ((sin(((row - t) * 6.283f).toDouble()) + 1) / 2).toFloat()
-            val a = if (working) 0.35f + 0.65f * wave else 0.78f + 0.22f * wave
-            drawCircle(White.copy(alpha = a * (1 - opening)), unit * 0.95f * (1 - opening * 0.4f), p + spread)
+        val r = unit * 2.3f * (1 - opening * 0.4f)
+        val head = t.toInt() % 12
+        fun dot(d: Offset, color: androidx.compose.ui.graphics.Color, a: Float) =
+            drawCircle(color.copy(alpha = a * (1 - opening)), r, c + d * unit + d * unit * (opening * 2.2f))
+        ring.forEachIndexed { i, d ->
+            // The three dots behind the moving end are red: the last seconds.
+            val behind = (head - i + 12) % 12
+            if (behind < 3) dot(d, Red, 1f - behind * 0.18f) else dot(d, White, 0.9f)
+        }
+        key.forEachIndexed { i, d ->
+            val a = if (working) 0.45f + 0.55f * ((sin(((i / 8f - t / 3f) * 6.283f).toDouble()) + 1) / 2).toFloat() else 0.9f
+            dot(d, White, a)
         }
     }
 }

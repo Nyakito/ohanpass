@@ -269,7 +269,7 @@ private fun CodesGate(model: Model, activity: Activity) {
     LaunchedEffect(Unit) { if (bio) askCodes(model, activity) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(24.dp))
-        Keyhole(size = 110.dp, working = model.busy)
+        KeyDial(size = 110.dp, working = model.busy)
         Spacer(Modifier.height(24.dp))
         DotText("Codes locked", size = 24.sp)
         Spacer(Modifier.height(8.dp))

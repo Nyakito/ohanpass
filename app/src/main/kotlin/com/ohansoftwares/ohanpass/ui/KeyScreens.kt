@@ -60,7 +60,7 @@ fun KeyCheck(model: Model, activity: Activity, title: String, onOk: () -> Unit, 
     fun ask() = Bio.confirm(activity, title, ok = { model.verifiedAt = System.currentTimeMillis(); onOk() }, failed = { m -> if (m != null) model.error = m })
     LaunchedEffect(Unit) { model.error = null; if (bio) ask() }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Keyhole(size = 110.dp, working = model.busy)
+        KeyDial(size = 110.dp, working = model.busy)
         Spacer(Modifier.height(24.dp))
         DotText("Is it you?", size = 26.sp)
         Spacer(Modifier.height(8.dp))

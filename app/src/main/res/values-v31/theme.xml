@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.Ohan" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorBackground">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <!-- The opening splash: the key on black, named outright so no cached icon shows. -->
+        <item name="android:windowSplashScreenBackground">@android:color/black</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/icon_front</item>
+    </style>
+</resources>

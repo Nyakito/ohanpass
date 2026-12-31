@@ -71,7 +71,7 @@ Once opened, `contents` is JSON:
       "passkeys": [{
         "id": "credential ID, base64url", "rpId": "github.com", "rpName": "GitHub",
         "userId": "the site's user handle, base64url", "userName": "you@mail.com", "displayName": "You",
-        "key": "PKCS#8 P-256 private key, base64url", "created": 0, "used": 0
+        "key": "PKCS#8 P-256 private key, base64url", "created": 0, "used": 0, "counter": 0
       }]
     }
   ],
@@ -83,7 +83,7 @@ Once opened, `contents` is JSON:
 
 `otp` is a 2FA code's setup, and is left out when there's none. A login carries its site's code in it; a `CODE` item is a code kept on its own. Codes are made as RFC 6238 (TOTP) and RFC 4226 (HOTP) say; Steam codes are TOTP with SHA-1 every 30 s, written as five characters from `23456789BCDFGHJKMNPQRTVWXY`.
 
-`passkeys` are a login's WebAuthn passkeys, and the field is left out when there are none. Each is an ES256 (P-256) key pair. Only the private key is kept; the public key is worked out from it. Sign-ins send a signature count of 0, as synced passkeys do, with the backup-eligible and backed-up flags set.
+`passkeys` are a login's WebAuthn passkeys, and the field is left out when there are none. Each is an ES256 (P-256) key pair. Only the private key is kept; the public key is worked out from it. Sign-ins send a signature count of 0, as synced passkeys do, with the backup-eligible and backed-up flags set. A passkey brought in from another app with a `counter` above 0 keeps counting: each sign-in sends the larger of `counter` + 1 and the time in seconds, and stores it, because a site that has seen a count may refuse a lower one. Merging keeps the higher `counter`.
 
 Times are milliseconds since 1970 (UTC). `trashed` is 0 unless the item is in the trash; items there longer than 30 days are removed when the vault opens.
 
