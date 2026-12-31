@@ -1,0 +1,81 @@
+# The vault format
+
+An OhanPass vault is one JSON file. It's the same file on the phone (in the app's private storage) and in a backup (`.ohanpass`). Nothing in it is readable without the master password or the Emergency Kit words.
+
+```json
+{
+  "format": "ohanpass",
+  "version": 1,
+  "slots": [
+    { "kind": "password", "kdf": { … }, "key": { "nonce": "…", "data": "…" } },
+    { "kind": "recovery", "kdf": { … }, "key": { "nonce": "…", "data": "…" } }
+  ],
+  "contents": { "nonce": "…", "data": "…" }
+}
+```
+
+All binary values are standard Base64.
+
+## Keys
+
+- The **vault key** is 32 random bytes from the system's secure random source. It seals the contents.
+- Each **slot** seals the same vault key under a key made from one secret:
+  - `password`: the master password, as UTF-8.
+  - `recovery`: the 12 Emergency Kit words, in lowercase, joined by single spaces, as UTF-8.
+
+Changing the master password rewrites only its slot. Making a new Emergency Kit rewrites only the recovery slot. The vault key, and so the contents, stay the same.
+
+## Making a key from a secret
+
+```json
+"kdf": { "name": "argon2id", "memoryKiB": 65536, "iterations": 3, "parallelism": 1, "salt": "…16 bytes…" }
+```
+
+Argon2id (RFC 9106, version 0x13) with these settings gives a 32-byte key. The settings are stored with each slot so a vault opens on any device:
+
+- **Master password:** 64 MiB of memory. Iterations are tuned on the phone that makes the vault so the key takes about 0.7 s, and are never fewer than 2.
+- **Recovery words:** 19 MiB and 2 iterations. The 12 words are picked at random from the EFF's 7,776-word list, so they carry 155 bits and need no stretching.
+
+The implementation is Bouncy Castle's, checked against the RFC 9106 test vector in `core/src/test`.
+
+## Sealing
+
+AES-256-GCM, with a fresh random 12-byte nonce every time and a 128-bit tag. `data` is the ciphertext with the tag at its end. The additional authenticated data ties each sealed value to its place:
+
+| Sealed value | Key | Additional data |
+| --- | --- | --- |
+| A slot's `key` (the vault key) | the slot's derived key | `ohanpass/1/slot/<kind>` |
+| `contents` | the vault key | `ohanpass/1/contents` |
+
+So a slot can't be moved into the contents' place, and the other way round.
+
+## Contents
+
+Once opened, `contents` is JSON:
+
+```json
+{
+  "items": [
+    {
+      "id": "24 hex characters", "kind": "LOGIN | CARD | NOTE | WIFI", "title": "GitHub",
+      "username": "", "password": "", "urls": [],
+      "cardName": "", "cardNumber": "", "cardExpiry": "", "cardCode": "", "cardPin": "",
+      "ssid": "", "wifiSecurity": "WPA | WEP | OPEN", "hiddenNetwork": false,
+      "note": "", "extras": [{ "name": "", "value": "", "secret": false }], "tags": [],
+      "favourite": false, "created": 0, "modified": 0, "used": 0, "trashed": 0,
+      "history": [{ "password": "", "until": 0 }]
+    }
+  ],
+  "generated": [{ "password": "", "at": 0 }]
+}
+```
+
+Times are milliseconds since 1970 (UTC). `trashed` is 0 unless the item is in the trash; items there longer than 30 days are removed when the vault opens.
+
+## Versions
+
+A reader refuses a file whose `version` is newer than it knows. Within a version, readers ignore fields they don't know, so later releases can add fields without breaking older backups.
+
+## Fingerprint unlock
+
+Fingerprint unlock is not part of the file. On the phone, a separate AES-256-GCM key in the Android Keystore (StrongBox when available) seals a copy of the vault key. That key needs a strong biometric check for every use, and Android deletes it when a new fingerprint is enrolled. The sealed copy lives in the app's private settings, never in a backup.

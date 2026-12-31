@@ -1,0 +1,267 @@
+package com.ohansoftwares.ohanpass.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import android.view.HapticFeedbackConstants
+import com.ohansoftwares.ohanpass.core.Kind
+import com.ohansoftwares.ohanpass.core.monogram
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+// OhanPass's own parts, on top of the Ohan kit in Kit.kt.
+
+/** The icon for each kind of item. */
+val Kind.icon get() = when (this) { Kind.LOGIN -> Icons.KEY; Kind.CARD -> Icons.CARD; Kind.NOTE -> Icons.NOTE; Kind.WIFI -> Icons.WIFI }
+
+/** A site's tile: its monogram in dot-matrix type, the same calm grey for everyone. */
+@Composable
+fun Tile(title: String, kind: Kind, modifier: Modifier = Modifier, size: Dp = 44.dp) {
+    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(Raised), contentAlignment = Alignment.Center) {
+        val m = monogram(title)
+        if (m == "?") Icon(kind.icon, size = size * 0.5f, color = Grey)
+        else DotText(m, size = (size.value * if (m.length == 1) 0.5f else 0.38f).sp, color = White)
+    }
+}
+
+/**
+ * Strength as a row of dots: more lit dots, more guesses needed. [bits] fills it, 100 bits fills it all.
+ */
+@Composable
+fun StrengthDots(bits: Double, modifier: Modifier = Modifier, count: Int = 24) {
+    val lit by animateFloatAsState((bits / 100.0).coerceIn(0.0, 1.0).toFloat() * count, spring(dampingRatio = 0.8f, stiffness = 300f), label = "strength")
+    Canvas(modifier.fillMaxWidth().height(8.dp)) {
+        val gap = size.width / count
+        val r = minOf(gap * 0.32f, size.height / 2)
+        for (i in 0 until count) {
+            val on = (lit - i).coerceIn(0f, 1f)
+            drawCircle(if (on > 0f) White.copy(alpha = 0.25f + 0.75f * on) else Raised, r, Offset(gap * (i + 0.5f), size.height / 2))
+        }
+    }
+}
+
+/**
+ * The dot-matrix keyhole on the lock screen. While [working] a light runs down through it;
+ * [opening] (0 to 1) spreads the dots out and away as the vault opens.
+ */
+@Composable
+fun Keyhole(modifier: Modifier = Modifier, size: Dp = 132.dp, working: Boolean = false, opening: Float = 0f) {
+    val pulse = rememberInfiniteTransition(label = "keyhole")
+    val t by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(if (working) 900 else 3200, easing = LinearEasing), RepeatMode.Restart), label = "t")
+    val dots = remember {
+        // A round head, a narrow neck and a wider foot, on a grid of dots 3 units apart.
+        buildList {
+            for (j in -10..10) for (i in -10..10) {
+                val x = i * 3f; val y = j * 3f
+                val head = x * x + (y + 9) * (y + 9) <= 11f * 11f
+                val stem = y in -3f..20f && kotlin.math.abs(x) <= 3f + (y + 3) / 23f * 5.5f
+                if (head || stem) add(Offset(x, y + 1f))
+            }
+        }
+    }
+    Canvas(modifier.size(size).semantics { contentDescription = "Keyhole" }) {
+        val unit = this.size.minDimension / 48f
+        val c = Offset(this.size.width / 2, this.size.height / 2)
+        for (d in dots) {
+            val p = c + d * unit
+            val spread = d * unit * (opening * 2.2f)
+            // A wave runs top to bottom; while working it's quick and bright.
+            val row = (d.y + 20) / 42f
+            val wave = ((sin(((row - t) * 6.283f).toDouble()) + 1) / 2).toFloat()
+            val a = if (working) 0.35f + 0.65f * wave else 0.78f + 0.22f * wave
+            drawCircle(White.copy(alpha = a * (1 - opening)), unit * 1.15f * (1 - opening * 0.4f), p + spread)
+        }
+    }
+}
+
+/** A slider drawn as dots, with the number in dot-matrix type. */
+@Composable
+fun DotSlider(value: Int, range: IntRange, modifier: Modifier = Modifier, label: String, onChange: (Int) -> Unit) {
+    val view = LocalView.current
+    var width by remember { mutableStateOf(1f) }
+    fun at(x: Float): Int = (range.first + (x / width).coerceIn(0f, 1f) * (range.last - range.first)).roundToInt()
+    fun set(v: Int) { if (v != value) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); onChange(v) } }
+    val f by animateFloatAsState((value - range.first).toFloat() / (range.last - range.first), spring(dampingRatio = 0.9f, stiffness = 1400f), label = "slide")
+    Canvas(
+        modifier.fillMaxWidth().height(36.dp)
+            .semantics { contentDescription = "$label, $value" }
+            .pointerInput(range) { detectTapGestures { set(at(it.x)) } }
+            .pointerInput(range) { detectHorizontalDragGestures { change, _ -> change.consume(); set(at(change.position.x)) } },
+    ) {
+        width = size.width
+        val n = 32
+        val gap = size.width / n
+        val y = size.height / 2
+        for (i in 0 until n) {
+            val x = gap * (i + 0.5f)
+            drawCircle(if (x <= f * size.width) White else Raised, gap * 0.18f, Offset(x, y))
+        }
+        drawCircle(White, 11.dp.toPx(), Offset((f * size.width).coerceIn(11.dp.toPx(), size.width - 11.dp.toPx()), y))
+    }
+}
+
+/** The two tabs at the bottom, as a floating pill. */
+@Composable
+fun <T> TabBar(tabs: List<Pair<T, String>>, icons: List<String>, chosen: T, modifier: Modifier = Modifier, onChoose: (T) -> Unit) {
+    Row(modifier.clip(CircleShape).background(Card).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        tabs.forEachIndexed { i, (t, name) ->
+            val on = t == chosen
+            Row(
+                Modifier.press(name) { onChoose(t) }.background(if (on) White else Card, CircleShape).padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icons[i], size = 19.dp, color = if (on) Black else Grey)
+                Spacer(Modifier.width(8.dp))
+                Say(name, size = 14.sp, color = if (on) Black else Grey, weight = 500)
+            }
+        }
+    }
+}
+
+/** A row of chips that scrolls sideways; the chosen one is white. */
+@Composable
+fun Chips(names: List<String>, chosen: Set<String>, modifier: Modifier = Modifier, onTap: (String) -> Unit) {
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        names.forEach { n ->
+            val on = n in chosen
+            Box(Modifier.press(n) { onTap(n) }.background(if (on) White else Card, CircleShape).padding(horizontal = 16.dp, vertical = 9.dp)) {
+                Say(n, size = 14.sp, color = if (on) Black else Grey, weight = 500, lines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * A password as text: letters white, digits and symbols grey, so "l" and "1" or "O" and "0"
+ * can't be confused. Hidden, it's a row of dots.
+ */
+@Composable
+fun Secret(text: String, hidden: Boolean, modifier: Modifier = Modifier, size: TextUnit = 17.sp, lines: Int = 1) {
+    val shown = if (hidden) "•".repeat(minOf(text.length.coerceAtLeast(8), 14)) else text
+    val styled = buildAnnotatedString {
+        for (c in shown) {
+            if (!hidden && !c.isLetter()) withStyle(SpanStyle(color = Grey)) { append(c) } else append(c)
+        }
+    }
+    BasicText(
+        styled, modifier,
+        TextStyle(color = White, fontFamily = Grotesk, fontWeight = FontWeight(500), fontSize = size, letterSpacing = if (hidden) 0.12.em else 0.03.em, fontFeatureSettings = "tnum"),
+        maxLines = lines, overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/**
+ * Text that settles one character at a time from random ones, like a departure board,
+ * whenever it changes.
+ */
+@Composable
+fun Settling(text: String, modifier: Modifier = Modifier, size: TextUnit = 24.sp) {
+    val pool = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789#\$%&*+=?@"
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(text) { progress.snapTo(0f); progress.animateTo(1f, tween(280 + text.length * 12, easing = LinearEasing)) }
+    val p = progress.value
+    val settled = (p * text.length).toInt()
+    val seed = (p * 40).toInt()
+    val shown = buildString {
+        text.forEachIndexed { i, c -> append(if (i < settled || c == '-' || c == ' ') c else pool[(i * 31 + seed * 7 + c.code) % pool.length]) }
+    }
+    Secret(shown, hidden = false, modifier = modifier, size = size, lines = 3)
+}
+
+/** A caption and a card of rows, the shape every settings group and item page uses. */
+@Composable
+fun Group(caption: String?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        if (caption != null) { Caption(caption, Modifier.padding(start = 8.dp, bottom = 8.dp)); }
+        Column(Modifier.fillMaxWidth().card()) { content() }
+    }
+}
+
+/**
+ * One field on an item's page: a small label, the value, and buttons on the right.
+ * Hold a hidden value to see it; it hides again when you let go.
+ */
+@Composable
+fun FieldRow(
+    label: String, value: String, secret: Boolean = false, mono: Boolean = false, lines: Int = 1,
+    onCopy: (() -> Unit)? = null, end: @Composable () -> Unit = {},
+) {
+    var revealed by remember { mutableStateOf(false) }
+    var holding by remember { mutableStateOf(false) }
+    val hidden = secret && !revealed && !holding
+    val view = LocalView.current
+    Row(
+        Modifier.fillMaxWidth()
+            .pointerInput(secret) {
+                detectTapGestures(
+                    onPress = {
+                        if (secret) { holding = true; view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
+                        tryAwaitRelease(); holding = false
+                    },
+                    onDoubleTap = if (onCopy != null) { _ -> onCopy() } else null,
+                )
+            }
+            .padding(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Say(label, size = 12.sp, color = Grey, weight = 500)
+            Spacer(Modifier.height(3.dp))
+            if (secret || mono) Secret(value, hidden, lines = lines) else Say(value, size = 16.sp, lines = lines)
+        }
+        end()
+        if (secret) RoundButton(if (revealed) Icons.EYE_OFF else Icons.EYE, if (revealed) "Hide" else "Show", size = 40.dp, tint = Card) { revealed = !revealed }
+        if (onCopy != null) RoundButton(Icons.COPY, "Copy $label", size = 40.dp, tint = Card, onClick = onCopy)
+    }
+}
+

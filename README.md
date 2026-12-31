@@ -1,0 +1,118 @@
+# OhanPass
+
+**Your passwords and 2FA codes in one locked vault.** Keep logins, cards, notes and Wi-Fi in a vault only you can open, make strong passwords in a tap, and read your sign-in codes off a dot-matrix dial. A login carries its own 2FA code, so OhanPass fills the password and then the code. The vault lives on your phone, sealed with AES-256.
+
+**Status: Phase 1 (the vault) is built.** Phases 2 and 3 are planned below.
+
+## The idea
+
+Most password managers feel like spreadsheets, and most authenticators feel like a wall of numbers. OhanPass is meant to feel like a safe: black, quiet, and exact. It follows the Ohan UI kit (black, white, dots and one red), with more motion and care than the other apps.
+
+- **One vault, two tabs.** **Passwords** and **Codes** sit side by side on a pill tab bar. One search finds both.
+- **A login carries its code.** Add a site's 2FA code to its login, and autofill fills the password, then the code. You only add a code once, and you never have to switch apps.
+- **Codes as a dot-matrix dial.** Each code is big Doto digits, grouped `482 913`. A ring of dots around the site's monogram empties as the 30 seconds run out. In the last 5 seconds the dots turn **red**, which in the kit means "act now". When the code is copied, the next one shows underneath.
+- **A keyhole on the lock screen.** The unlock screen is a dot-matrix keyhole. The fingerprint prompt rises out of it, and the dots open outwards when the vault unlocks.
+- **Monograms, not site icons.** Each site gets a dot-matrix monogram tile, like the faces in OhanContacts. Every tile is the same shape and colour, so the list stays calm, and no site learns what's in your vault.
+- **The generator is something to play with.** Drag a slider and the password redraws one dot-matrix character at a time, with a strength bar made of dots. Choose **Random** (`v7#Qe…`) or **Words** (`orbit-candle-mosaic-7`).
+- **Polish beyond the kit.**
+  - Spring physics on every press.
+  - Shared-element moves from list to item.
+  - Predictive back and edge-to-edge screens.
+  - Fixed-width digits, so numbers don't jiggle.
+  - A haptic tick when something copies.
+  - **Hold to reveal** a password, which hides again when you let go.
+
+Inspired by the best: 1Password's login-plus-code, Apple Passwords' calm list, Proton Pass's privacy, and Aegis and 2FAS's honest, open vaults. OhanPass's own look is Nothing's, through the Ohan kit.
+
+## How it's kept safe
+
+- **Master password.** It never leaves the phone and is never stored. Argon2id (64 MiB, tuned on each phone to take about 0.7 s) turns it into a key, and that key unlocks the vault key. Setup won't take one weaker than "Fair", and the strength meter knows the 10,000 most common passwords.
+- **Vault.** The vault is one file, encrypted with AES-256-GCM. The format is versioned and written down in `docs/vault-format.md`, so anyone can check it. `:core` has test vectors for it.
+- **Fingerprint unlock.** BiometricPrompt uses a key that lives in the Android Keystore (in StrongBox when the phone has one). That key needs your fingerprint for every use, and stops working if someone adds a new fingerprint. When that happens, the master password brings fingerprint unlock back.
+- **Emergency Kit.** During setup, OhanPass makes 12 random recovery words (155 bits), shown once and saved as a PDF if you like, to print or keep offline. They open the vault if you forget the master password. Without the master password or the kit, nobody can open the vault, including us.
+- **On screen.** Every screen is secure: no screenshots, and the vault is blank in recent apps. The app locks after a time you choose, and when the screen turns off.
+- **Clipboard.** Copied passwords and codes are marked sensitive, so the keyboard doesn't show them. They're cleared after 30 seconds (you can change that), and at once when the vault locks.
+- **Backups.** Android's cloud backup and phone-to-phone transfer are off for the vault. You back up by saving the sealed `.ohanpass` file, which opens with the same master password or Emergency Kit. It goes wherever your file picker (or Opick) puts it, or to Downloads on phones without one.
+- **Optional:** **Codes need their own unlock**, for people who want their 2FA kept apart from their passwords.
+
+## How to use it
+
+- **First run:** choose a master password, type it again, and keep the 12 Emergency Kit words somewhere safe (**Save as PDF** prints well). Then turn on fingerprint unlock if you like.
+- **Add** with the **+** at the top: a login, card, note or Wi-Fi network. Logins with only a website get the site's name.
+- **Copy** a password with the button at the end of its row, or **hold the row**. On an item's page, every field has its own copy button; **hold** a hidden field to see it while your finger is down, or tap the eye.
+- **Chips** under the search narrow the list to favourites, one kind, or a tag.
+- **Generator** (the bottom tab) makes random characters or words. **Copy** keeps it in "Made recently", in case you copied one and didn't save it. In the editor, the dice button fills the password field with the same recipe.
+- **Lock** at the top locks at once. Settings sets how soon it locks after you leave, and whether turning the screen off locks it.
+- **Forgot the master password?** On the lock screen, tap **Forgot it?** and type the 12 kit words; then choose a new one.
+- **Back up** from Settings. On a new phone, choose **Restore a backup** on the first screen: the backup becomes your vault, with its own master password. On a phone that already has a vault, restoring adds what's missing and keeps the newest copy of each item.
+- **Wi-Fi:** on a network's page, **Share as QR code** shows a code any phone camera can join.
+
+## Roadmap
+
+Each phase ships as its own release, and each item is ticked off as it lands.
+
+### Phase 1: the vault
+
+- [x] Setup: make a master password, see how strong it is, and save the Emergency Kit.
+- [x] Unlock with fingerprint or face, falling back to the master password. Auto-lock after a time you choose, and when the screen turns off.
+- [x] Logins, cards, secure notes and Wi-Fi, each added and edited on its own page. Every item can hold extra fields and tags.
+- [x] Search across names, usernames, websites, tags and notes.
+- [x] Copy with one tap, cleared after 30 seconds. Hold to reveal a password.
+- [x] Generator, with random passwords and word passphrases (EFF wordlist), plus a history of the last 20 passwords made.
+- [x] Favourites, recently used, and a trash that empties after 30 days.
+- [x] Encrypted backup to one `.ohanpass` file, and restore from one.
+- [x] Share Wi-Fi as a QR code.
+
+### Phase 2: the codes
+
+- [ ] TOTP (6 or 8 digits; 30 or 60 s; SHA-1, SHA-256 or SHA-512) and HOTP.
+- [ ] Add a code by scanning its QR code with the camera (CameraX and ZXing, as in OhanCam), from a screenshot, from an `otpauth://` link, or by typing the key.
+- [ ] Attach a code to a login, or keep it on its own.
+- [ ] The dial: the countdown ring turns red in the last 5 seconds, and the next code shows under it.
+- [ ] Import from Google Authenticator (its export QR codes), Aegis, 2FAS and Bitwarden, from their export files or straight from the other app where it allows.
+- [ ] Import passwords from Chrome, Bitwarden, 1Password and Proton Pass CSV files.
+- [ ] Swipe a code right to copy it.
+- [ ] Optional "Codes need their own unlock".
+
+### Phase 3: fill everywhere
+
+- [ ] Android autofill in apps and browsers, with suggestions inline in the keyboard. It offers to save new logins and fills the 2FA code after the password. On HyperOS, Settings shows a "Set as autofill" card when OhanPass isn't the autofill service.
+- [ ] Passkeys, on Android 14 and newer: OhanPass makes them and signs in with them.
+- [ ] Password health, worked out on the phone: weak, reused, old, and logins without a 2FA code.
+- [ ] A Quick Settings tile and icon shortcuts that open straight to Codes or the Generator.
+- [ ] Settings page modelled on the N files app, like the other Ohan apps, with renaming by preset names (OhanPass, Passwords, Vault, Keys).
+- [ ] Faster start-up from a baseline profile.
+
+## Build
+
+You need JDK 17 or newer and the Android SDK with platform 37.1.
+
+```bash
+./gradlew :core:test            # the encryption, vault file, generator, strength meter, search and card tests
+./gradlew :app:installDebug     # to a phone connected by USB
+./gradlew :app:assembleRelease  # app/build/outputs/apk/release/app-release.apk
+```
+
+- `:core` is plain Kotlin with tests, and holds the parts that must be right: the vault format and its encryption (Argon2id is checked against the RFC 9106 test vector), the generator, the strength meter, search, cards, Wi-Fi codes and the Emergency Kit words. The format is written down in [docs/vault-format.md](docs/vault-format.md).
+- `:app` is Jetpack Compose on the Ohan UI kit (`ui/Kit.kt`, from OhanCam and OhanContacts), with OhanPass's own parts in `ui/Parts.kt`. `Bio.kt` holds fingerprint unlock, and `Model.kt` holds the vault while it's open.
+- **Minimum Android:** Android 10 (API 29), as in the family. Passkeys (Phase 3) need Android 14, and are left out on older phones.
+- Releases attach `OhanPass-<version>.apk` with its SHA-256, plus an unversioned `OhanPass.apk` for the permanent download link.
+
+Every screen is secure, so it can't be screenshotted. For screenshots, a debug build can open a made-up vault, which is the only one that can be captured:
+
+```bash
+adb shell am start -n com.ohansoftwares.ohanpass/.MainActivity --ez demo true                     # the open vault
+adb shell am start -n com.ohansoftwares.ohanpass/.MainActivity --ez demo true --ez locked true     # the lock screen (password: demo)
+adb shell am start -n com.ohansoftwares.ohanpass/.MainActivity --ez demo true --ez setup true      # first run
+adb shell am start -n com.ohansoftwares.ohanpass/.MainActivity --ez demo true --es page item       # also: card, wifi, edit, generator, settings, trash
+```
+
+## Privacy
+
+The vault is sealed on your phone and never sent anywhere. Phase 1 doesn't go online at all. OhanPass has the internet permission for importing from other apps in Phase 2, and it will only connect when you ask for that. It never sends your vault, your master password or which sites you use. Nothing is shared unless you save a backup or an Emergency Kit file. Android's cloud backup is turned off for it.
+
+## License
+
+[GNU General Public License v3.0](LICENSE), like the other Ohan apps.
+
+It uses the [EFF large wordlist](https://www.eff.org/dice) (CC BY 3.0), the 10,000 most common passwords from [SecLists](https://github.com/danielmiessler/SecLists) (MIT), [Bouncy Castle](https://www.bouncycastle.org) for Argon2id (MIT) and [ZXing](https://github.com/zxing/zxing) for QR codes (Apache 2.0).
