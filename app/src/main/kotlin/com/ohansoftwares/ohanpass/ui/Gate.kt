@@ -243,7 +243,7 @@ fun Lock(model: Model, activity: Activity) {
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val e = model.error
                 Say(e ?: if (model.busy) "Opening…" else "", Modifier.weight(1f), size = 14.sp, color = if (e != null) Red else Grey)
-                Say("Forgot it?", Modifier.press { forgot = true; model.error = null }.padding(8.dp), size = 14.sp, color = Grey, weight = 500)
+                Say("Forgot it?", Modifier.press { forgot = true; model.error = null }.padding(8.dp), size = 14.sp, color = Red, weight = 500)
             }
             Spacer(Modifier.height(8.dp))
         }

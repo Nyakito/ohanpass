@@ -95,7 +95,9 @@ import androidx.compose.ui.unit.sp
 import com.ohansoftwares.ohanpass.R
 
 // The Ohan UI kit (from OhanCam, by way of OhanContacts): black, white, dots, and one red.
-// Red means live, an error, or a code about to run out. Nothing else.
+// Red is the one accent, used lightly as N files does: the chosen tab, a switch that's on, a
+// favourite, text actions, the filled part of a dot meter. It also marks errors, danger and a
+// code about to run out. Everything else is black, white and grey.
 // OhanPass's own additions are in Parts.kt.
 
 val Black = Color.Black
@@ -275,12 +277,12 @@ fun <T> Choice(options: List<T>, chosen: T, name: (T) -> String, modifier: Modif
     }
 }
 
-/** Nothing-style switch: a pill with a dot that slides; red is never used here. */
+/** Nothing-style switch: a pill with a dot that slides; red with a white dot when on, as in N files. */
 @Composable
 fun Toggle(on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     val x by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 700f), label = "toggle")
-    Box(modifier.size(52.dp, 30.dp).press(sink = 1f) { onChange(!on) }.background(if (on) White else Raised, CircleShape).padding(4.dp)) {
-        Box(Modifier.offset(x = (22 * x).dp).size(22.dp).clip(CircleShape).background(if (on) Black else Grey))
+    Box(modifier.size(52.dp, 30.dp).press(sink = 1f) { onChange(!on) }.background(if (on) Red else Raised, CircleShape).padding(4.dp)) {
+        Box(Modifier.offset(x = (22 * x).dp).size(22.dp).clip(CircleShape).background(if (on) White else Grey))
     }
 }
 

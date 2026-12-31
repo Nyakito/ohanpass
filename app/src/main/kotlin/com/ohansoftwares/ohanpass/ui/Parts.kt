@@ -152,7 +152,7 @@ fun DotSlider(value: Int, range: IntRange, modifier: Modifier = Modifier, label:
         val y = size.height / 2
         for (i in 0 until n) {
             val x = gap * (i + 0.5f)
-            drawCircle(if (x <= f * size.width) White else Raised, gap * 0.18f, Offset(x, y))
+            drawCircle(if (x <= f * size.width) Red else Raised, gap * 0.18f, Offset(x, y))
         }
         drawCircle(White, 11.dp.toPx(), Offset((f * size.width).coerceIn(11.dp.toPx(), size.width - 11.dp.toPx()), y))
     }
@@ -165,13 +165,13 @@ fun <T> TabBar(tabs: List<Pair<T, String>>, icons: List<String>, chosen: T, modi
         tabs.forEachIndexed { i, (t, name) ->
             val on = t == chosen
             Row(
-                Modifier.press(name) { onChoose(t) }.background(if (on) White else Card, CircleShape).animateContentSize(spring(dampingRatio = 0.8f, stiffness = 600f))
+                Modifier.press(name) { onChoose(t) }.background(if (on) Red else Card, CircleShape).animateContentSize(spring(dampingRatio = 0.8f, stiffness = 600f))
                     .padding(horizontal = if (on) 20.dp else 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(icons[i], size = 19.dp, color = if (on) Black else Grey)
+                Icon(icons[i], size = 19.dp, color = if (on) White else Grey)
                 // Only the chosen tab spells its name, so three tabs fit on a narrow phone.
-                if (on) { Spacer(Modifier.width(8.dp)); Say(name, size = 14.sp, color = Black, weight = 500, lines = 1) }
+                if (on) { Spacer(Modifier.width(8.dp)); Say(name, size = 14.sp, color = White, weight = 500, lines = 1) }
             }
         }
     }

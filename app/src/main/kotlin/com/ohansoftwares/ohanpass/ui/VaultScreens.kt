@@ -123,7 +123,7 @@ private fun ItemRow(model: Model, i: Item) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Say(i.title, Modifier.weight(1f, fill = false), size = 16.sp, weight = 500, lines = 1)
-                if (i.favourite) { Spacer(Modifier.width(6.dp)); Icon(Icons.STAR, size = 13.dp, color = Grey, stroke = 2f) }
+                if (i.favourite) { Spacer(Modifier.width(6.dp)); Icon(Icons.STAR, size = 13.dp, color = Red, stroke = 2f) }
             }
             val sub = i.subtitle
             if (sub.isNotEmpty()) Say(sub, size = 13.sp, color = Grey, lines = 1)
@@ -143,7 +143,7 @@ fun ItemPage(model: Model, i: Item, activity: android.app.Activity, onEdit: () -
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp)) {
         Header("", onBack = { model.openId = null }) {
-            RoundButton(Icons.STAR, if (i.favourite) "Remove from favourites" else "Add to favourites", size = 44.dp, on = i.favourite) { model.favourite(i) }
+            RoundButton(Icons.STAR, if (i.favourite) "Remove from favourites" else "Add to favourites", size = 44.dp, tint = if (i.favourite) Red else null) { model.favourite(i) }
             RoundButton(Icons.EDIT, "Edit", size = 44.dp, onClick = onEdit)
             RoundButton(Icons.TRASH, "Move to the trash", size = 44.dp, onClick = onDelete)
         }

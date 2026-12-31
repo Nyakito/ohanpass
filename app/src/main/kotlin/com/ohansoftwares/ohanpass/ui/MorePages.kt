@@ -117,7 +117,7 @@ fun GeneratorPage(model: Model) {
             Spacer(Modifier.height(20.dp))
             Row(Modifier.padding(start = 24.dp, end = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Caption("Made recently", Modifier.weight(1f))
-                Say("Clear", Modifier.press { model.clearGenerated() }.padding(8.dp), size = 13.sp, color = Grey, weight = 500)
+                Say("Clear", Modifier.press { model.clearGenerated() }.padding(8.dp), size = 13.sp, color = Red, weight = 500)
             }
             Group(null) {
                 model.contents.generated.forEachIndexed { n, g ->
@@ -139,7 +139,7 @@ private fun Switch(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
 
 // ---------- Settings ----------
 // Laid out like N files, as in the other Ohan apps: captioned groups of icon rows, and an About
-// card. Switches are white, red stays for live things, and the app's name is picked here.
+// card. Switches and the chosen tab are red, as in N files, and the app's name is picked here.
 
 val LOCK_TIMES = listOf(0 to "Right away", 60 to "After 1 minute", 300 to "After 5 minutes", 900 to "After 15 minutes", 3600 to "After 1 hour")
 val CLIP_TIMES = listOf(30 to "After 30 seconds", 60 to "After 1 minute", 120 to "After 2 minutes", 0 to "Never")

@@ -70,9 +70,7 @@ fun ShareSheet(model: Model, i: Item, activity: Activity, onSave: (String, ByteA
             Spacer(Modifier.height(18.dp))
             Say("Opens for", size = 13.sp, color = Grey)
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(1 to "1 day", 7 to "7 days").forEach { (d, name) -> Pill(name, Modifier.weight(1f), dark = days != d) { days = d } }
-            }
+            Choice(listOf(1, 7), days, { if (it == 1) "1 day" else "$it days" }, Modifier.fillMaxWidth()) { days = it }
             if (i.otp != null && !codeOnly) {
                 Spacer(Modifier.height(14.dp))
                 if (model.codesLocked) Say("The 2FA code stays behind while codes are locked.", size = 14.sp, color = Grey)
