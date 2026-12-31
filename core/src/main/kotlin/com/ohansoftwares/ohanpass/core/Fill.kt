@@ -45,7 +45,29 @@ object Fill {
     fun saving(c: Contents, w: Where, username: String, password: String, now: Long): Item? {
         val same = logins(c, w).firstOrNull { it.username.equals(username, true) || username.isEmpty() && logins(c, w).size == 1 }
         if (same != null) return if (same.password == password) null else same.copy(password = password)
-        val title = if (w.web) Health.site(w.label).substringBefore('.').replaceFirstChar(Char::uppercase) else w.pkg.split('.').filter { it !in setOf("com", "android", "app", "org", "net", "mobile") }.firstOrNull()?.replaceFirstChar(Char::uppercase) ?: w.pkg
-        return Item("", Kind.LOGIN, title, username = username, password = password, urls = listOf(w.address), created = now, modified = now)
+        // A suggested password saved before its username was typed: give that login the username.
+        logins(c, w).firstOrNull { it.username.isEmpty() && it.password == password && username.isNotEmpty() }?.let { return it.copy(username = username) }
+        return Item("", Kind.LOGIN, title(w), username = username, password = password, urls = listOf(w.address), created = now, modified = now)
     }
+
+    /** A new login's name: the site's ("github.com" is GitHub's "Github"), or the app's. */
+    fun title(w: Where): String =
+        if (w.web) Health.site(w.label).substringBefore('.').replaceFirstChar(Char::uppercase)
+        else w.pkg.split('.').filter { it !in setOf("com", "android", "app", "org", "net", "mobile") }.firstOrNull()?.replaceFirstChar(Char::uppercase) ?: w.pkg
+
+    /**
+     * Where a suggested password should go: a login here with this username, or on a
+     * change-password form ([signup] with a current-password field) the only login here.
+     * Null means a new login.
+     */
+    fun target(c: Contents, w: Where, username: String, changing: Boolean): Item? {
+        val here = logins(c, w)
+        return here.firstOrNull { username.isNotEmpty() && it.username.equals(username, true) }
+            ?: here.singleOrNull()?.takeIf { changing }
+    }
+
+    /** Using a suggested password: the new password on [target], or a new login for this place. */
+    fun suggested(w: Where, username: String, password: String, target: Item?, now: Long): Item =
+        target?.copy(password = password, username = target.username.ifEmpty { username })
+            ?: Item("", Kind.LOGIN, title(w), username = username, password = password, urls = listOf(w.address), created = now, modified = now)
 }

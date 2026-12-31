@@ -36,7 +36,9 @@ class PassFill : AutofillService() {
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
         val form = request.fillContexts.lastOrNull()?.structure?.let { s -> Forms.read(s) { Browsers.trusted(this, it) } }
         if (form == null || form.passValue.isEmpty() || form.where.pkg == packageName || model.state == State.SETUP) return callback.onSuccess()
-        Pending.save = form
-        callback.onSuccess(Present.saveSender(this))
+        // With the vault open, a sign-in that's already in it needs no question.
+        val m = model
+        if (m.state == State.OPEN && com.ohansoftwares.ohanpass.core.Fill.saving(m.contents, form.where, form.userValue, form.passValue, System.currentTimeMillis()) == null) return callback.onSuccess()
+        callback.onSuccess(Present.saveSender(this, form))
     }
 }

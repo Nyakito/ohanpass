@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -147,6 +149,8 @@ private const val SOURCE = "M8.500 7 3.500 12l5 5M15.500 7l5 5-5 5"
 private const val NAME = "M4 18.500 8.500 5.500h1L14 18.500M5.700 14h6.600M16 9.500h4.500M16 14h4.500M16 18.500h4.500"
 private const val SHIELD_OK = "M12 3.500 5 6v5.500c0 4.500 3 7.800 7 9 4-1.200 7-4.500 7-9V6zM9 12l2 2 4-4"
 private const val SCREEN = "M7 3.500h10v17H7zM11 17.500h2"
+private const val SYNC = "M4.500 10a7.700 7.700 0 0 1 13.600-3.300M19.500 14a7.700 7.700 0 0 1-13.600 3.300M18.500 3v4h-4M5.500 21v-4h4"
+private const val FOLDER = "M3.500 6.500a1.500 1.500 0 0 1 1.500-1.500h4.500l2 2.500h7.500a1.500 1.500 0 0 1 1.500 1.500v8.500a1.500 1.500 0 0 1-1.500 1.500h-14a1.500 1.500 0 0 1-1.500-1.500z"
 private const val PULSE = "M3.500 12h4l2-5 4 10 2-5h5"
 
 /** A caption and a card of rows; put a [Rule] between rows. */
@@ -197,6 +201,12 @@ fun SettingsPage(
     var name by remember { mutableStateOf(AppName.current(context)) }
     var naming by remember { mutableStateOf(false) }
     val trash = model.contents.items.count { it.inTrash }
+    var joinPassword by remember { mutableStateOf("") }
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        model.away = false
+        if (uri != null) model.syncTo(uri)
+    }
+    fun pickFolder() { model.away = true; runCatching { folder.launch(null) }.onFailure { model.away = false; model.note = "This phone has no folder picker" } }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Header("Settings", onBack = { model.page = null })
@@ -233,12 +243,37 @@ fun SettingsPage(
                     Rule()
                     Setting(Icons.UPLOAD, "Restore from a backup", "Adds what's missing; keeps the newest of each", onClick = onRestore)
                 }
+                SettingsGroup("Sync") {
+                    val name = model.syncName
+                    if (name == null) {
+                        Setting(SYNC, "Sync with a folder", "Keeps your phones the same through one sealed file, in a folder Syncthing, Nextcloud or Google Drive keeps in step", onClick = ::pickFolder)
+                    } else {
+                        val last = model.syncedAt
+                        Setting(SYNC, "Syncing through $name", model.syncProblem ?: if (last == 0L) "Not yet" else if (System.currentTimeMillis() - last < 60_000) "In step just now" else "Last in step " + android.text.format.DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(), 60_000L), onClick = { model.sync(); if (model.syncProblem == null) model.note = "Syncing" })
+                        Rule()
+                        Setting(FOLDER, "Choose another folder", null, onClick = ::pickFolder)
+                        Rule()
+                        Setting(Icons.CLOSE, "Stop syncing", "This phone keeps everything; the file stays in the folder", onClick = { model.syncOff() })
+                    }
+                }
                 SettingsGroup("Master password") {
                     Setting(Icons.KEY, "Change master password", null, onClick = onChangePassword)
                     Rule()
                     Setting(Icons.PRINT, "Make a new Emergency Kit", "The old kit's words stop working", onClick = onNewKit)
                 }
                 About(model)
+            }
+        }
+        Panel(model.joining != null, onClose = { model.dontJoin(); joinPassword = ""; model.error = null }, title = "Another vault is in that folder") {
+            Say("It was made on another phone. To sync with it, join it: what's in this phone's vault goes into it, and from then on this phone opens with that vault's master password and Emergency Kit. This phone's own password and kit stop working, and fingerprint unlock needs turning on again.", size = 14.sp, color = Grey)
+            Spacer(Modifier.height(16.dp))
+            Field(joinPassword, { joinPassword = it; model.error = null }, "That vault's master password", secret = true, hidden = true, mono = true,
+                onDone = { if (joinPassword.isNotEmpty()) model.join(joinPassword) { joinPassword = "" } })
+            model.error?.let { Spacer(Modifier.height(8.dp)); Say(it, color = Red, size = 14.sp) }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Pill("Not this folder", Modifier.weight(1f), dark = true) { model.dontJoin(); joinPassword = ""; model.error = null }
+                Pill(if (model.busy) "Joining…" else "Join it", Modifier.weight(1f), enabled = joinPassword.isNotEmpty() && !model.busy) { model.join(joinPassword) { joinPassword = "" } }
             }
         }
         Panel(naming, onClose = { naming = false }, title = "App name") {
@@ -280,7 +315,7 @@ private fun About(model: Model) {
     }
     Spacer(Modifier.height(10.dp))
     Column(Modifier.fillMaxWidth().card(24.dp)) {
-        Setting(SHIELD_OK, "Privacy", "Sealed with AES-256-GCM under a key from your master password (Argon2id). It stays on this phone unless you save a backup. No ads, no tracking.")
+        Setting(SHIELD_OK, "Privacy", "Sealed with AES-256-GCM under a key from your master password (Argon2id). It stays on this phone unless you save a backup or turn on sync, and then only sealed. OhanPass has no servers. No ads, no tracking.")
         Rule()
         Setting(SOURCE, "Source code", "Free and open, GPL-3.0", onClick = { open(repo) })
         Rule()

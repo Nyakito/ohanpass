@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ohansoftwares.ohanpass.core.CantImport
 import com.ohansoftwares.ohanpass.core.Contents
+import com.ohansoftwares.ohanpass.core.Sync
 import com.ohansoftwares.ohanpass.core.Haul
 import com.ohansoftwares.ohanpass.core.Import
 import com.ohansoftwares.ohanpass.core.Migration
@@ -31,6 +32,8 @@ import com.ohansoftwares.ohanpass.core.wipe
 import javax.crypto.Cipher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -59,6 +62,8 @@ data class Incoming(val haul: Haul, val file: android.net.Uri?)
  * key and drops the contents. The file on storage is always the sealed [VaultFile].
  */
 private const val PASSWORD_EVERY = 14 * 86_400_000L
+private const val FOLDER_WAIT = 20_000L
+private const val PICKED = "the folder you picked"
 
 class Model(
     private val context: Context,
@@ -164,7 +169,7 @@ class Model(
         val f = file ?: return@work
         val k = key ?: return@work
         val n = withContext(Dispatchers.Default) { f.withSlot(k, VaultFile.PASSWORD, password.toByteArray(), Kdf.calibrate()) }
-        file = n; persist(n)
+        file = n; save(Sync.vouch(n, contents))
         prefs.passwordAt = System.currentTimeMillis()
         needsPassword = false
         note = "New master password set"
@@ -185,6 +190,7 @@ class Model(
         unlocks++
         pendingLink?.let { pendingLink = null; link(it) }
         pendingWhere?.let { pendingWhere = null; go(it) }
+        sync()
     }
 
     fun lock() {
@@ -251,7 +257,7 @@ class Model(
         if (s == 0) lock() else main.postDelayed(timeout, s * 1000L)
     }
 
-    fun back() { main.removeCallbacks(timeout); away = false }
+    fun back() { main.removeCallbacks(timeout); away = false; sync() }
 
     fun screenOff() { if (prefs.lockOnScreenOff) lock() }
 
@@ -264,6 +270,8 @@ class Model(
         val n = f.with(k, c)
         file = n
         persist(n)
+        // Soon after, so a burst of changes goes to the sync folder at once.
+        if (prefs.syncTree != null) { main.removeCallbacks(syncSoon); main.postDelayed(syncSoon, 2_000) }
     }
 
     private fun persist(f: VaultFile) {
@@ -278,15 +286,15 @@ class Model(
         if (item.id.isEmpty()) {
             val n = item.copy(id = Item.newId())
             save(Vault.add(contents, n, now)); openId = n.id
-        } else save(Vault.update(contents, item, now))
+        } else save(Vault.update(contents, item, now, started = editing))
         editing = null
     }
 
-    fun favourite(i: Item) = save(Vault.favourite(contents, i.id, !i.favourite))
+    fun favourite(i: Item) = save(Vault.favourite(contents, i.id, !i.favourite, now()))
     fun trash(i: Item) { save(Vault.trash(contents, i.id, now())); openId = null; note = "Moved to the trash" }
-    fun restore(i: Item) { save(Vault.restore(contents, i.id)); note = "Put back" }
-    fun deleteForGood(i: Item) = save(Vault.delete(contents, i.id))
-    fun emptyTrash() = save(Vault.emptyTrash(contents))
+    fun restore(i: Item) { save(Vault.restore(contents, i.id, now())); note = "Put back" }
+    fun deleteForGood(i: Item) = save(Vault.delete(contents, i.id, now()))
+    fun emptyTrash() = save(Vault.emptyTrash(contents, now()))
 
     fun copy(label: String, text: String, item: Item? = null, secret: Boolean = true) {
         if (text.isEmpty()) return
@@ -306,7 +314,7 @@ class Model(
         val k = key ?: return@work
         try { withContext(Dispatchers.Default) { f.unlock(VaultFile.PASSWORD, old.toByteArray()) }.wipe() } catch (e: WrongKey) { error = "That's not the current master password"; return@work }
         val n = withContext(Dispatchers.Default) { f.withSlot(k, VaultFile.PASSWORD, new.toByteArray(), if (demo) Kdf(memoryKiB = 8192, iterations = 1) else Kdf.calibrate()) }
-        file = n; persist(n)
+        file = n; save(Sync.vouch(n, contents))
         note = "Master password changed"
         done()
     }
@@ -317,7 +325,7 @@ class Model(
         val k = key ?: return@work
         val words = Recovery.make()
         val n = withContext(Dispatchers.Default) { f.withSlot(k, VaultFile.RECOVERY, Recovery.secret(words), Kdf.recovery()) }
-        file = n; persist(n)
+        file = n; save(Sync.vouch(n, contents))
         done(words)
     }
 
@@ -357,13 +365,154 @@ class Model(
             note = "Restored ${theirs.items.size} items. Use that backup's master password from now on."
         } else {
             k.wipe()
-            val (merged, n) = Vault.merge(contents, theirs)
+            val (merged, n) = Vault.merge(contents, theirs, now(), revive = true)
             save(merged)
             note = if (n == 0) "Nothing new in that backup" else "$n items added or updated"
         }
         incoming = null
         done()
     }
+
+    // ---------- Sync ----------
+
+    /** The folder's name while sync is on. */
+    var syncName by mutableStateOf(prefs.syncTree?.let { prefs.syncName ?: PICKED })
+        private set
+    var syncedAt by mutableStateOf(prefs.syncedAt)
+        private set
+    /** What went wrong at the last sync, if anything. */
+    var syncProblem by mutableStateOf<String?>(null)
+        private set
+    /** The folder holds another vault: this phone can join it, or pick another folder. */
+    var joining by mutableStateOf<VaultFile?>(null)
+        private set
+
+    private var syncing = false
+    private var again = false
+    private val syncSoon = Runnable { sync() }
+
+    /** Starts syncing through a folder picked in the file picker. */
+    fun syncTo(tree: android.net.Uri) {
+        runCatching { SyncFolder.keep(context, tree) }.onFailure { note = "OhanPass couldn't keep access to that folder"; return }
+        prefs.syncTree?.takeIf { it != tree.toString() }?.let { SyncFolder.release(context, android.net.Uri.parse(it)) }
+        prefs.syncTree = tree.toString()
+        // The folder's own name is looked up with the first sync, off the main thread.
+        prefs.syncName = null
+        prefs.syncedAt = 0
+        syncName = PICKED; syncedAt = 0; syncProblem = null; joining = null
+        sync()
+    }
+
+    fun syncOff() {
+        prefs.syncTree?.let { SyncFolder.release(context, android.net.Uri.parse(it)) }
+        prefs.syncTree = null; prefs.syncName = null
+        syncName = null; syncProblem = null; joining = null
+        note = "Sync is off. The file stays in the folder"
+    }
+
+    /**
+     * Brings this phone and the sync file together: what's new on either side goes to the other.
+     * A file that doesn't open as this vault is never written over.
+     */
+    fun sync() {
+        main.removeCallbacks(syncSoon)
+        if (demo || state != State.OPEN || needsPassword || joining != null) return
+        val tree = prefs.syncTree?.let(android.net.Uri::parse) ?: return
+        if (syncing) { again = true; return }
+        syncing = true
+        scope.launch {
+            try { syncOnce(tree) } finally {
+                syncing = false
+                if (again) { again = false; sync() }
+            }
+        }
+    }
+
+    /**
+     * Folder work, off the writer, so a folder that hangs (a sync app or a file picker that stops
+     * answering) never holds up saving on this phone. Given up on after [FOLDER_WAIT].
+     */
+    private suspend fun <T> folder(block: () -> T): Result<T> {
+        folderBusy = true
+        val d = scope.async(Dispatchers.IO) { try { runCatching(block) } finally { folderBusy = false } }
+        return withTimeoutOrNull(FOLDER_WAIT) { d.await() } ?: Result.failure(java.util.concurrent.TimeoutException())
+    }
+
+    /** A folder call is still out, perhaps one given up on: the next sync waits rather than piling up. */
+    @Volatile private var folderBusy = false
+
+    private suspend fun syncOnce(tree: android.net.Uri) {
+        if (folderBusy) { syncProblem = "Waiting for the folder to answer"; return }
+        val needName = prefs.syncName == null
+        val (found, name) = folder { SyncFolder.read(context, tree) to (if (needName) SyncFolder.name(context, tree) else null) }.getOrElse {
+            syncProblem = if (it is java.util.concurrent.TimeoutException) "The folder didn't answer. OhanPass tries again next time" else "Can't reach the folder. Pick it again if it moved"
+            return
+        }
+        if (name != null && prefs.syncTree == tree.toString()) { prefs.syncName = name; syncName = name }
+        // Merged here, against the vault as it is now, so an edit made while reading isn't lost.
+        val k = key ?: return
+        val f = file ?: return
+        val now = now()
+        // A file cut short (a write that was stopped half way) opens for no one, so this phone's copy
+        // takes its place; every phone keeps its whole vault, so nothing is lost. Another vault,
+        // or one from a newer OhanPass, is never written over.
+        val remote = found.main?.let { d ->
+            try { VaultFile.decode(d.text) } catch (e: NewerVault) { syncProblem = "The sync file is from a newer OhanPass. Update this one"; return }
+            catch (e: Exception) { null }
+        }
+        var m = if (remote == null) Sync.Merged(f, contents, 0, false, true) else try { Sync.merge(f, contents, remote, k, now) } catch (e: WrongKey) {
+            joining = remote; syncProblem = "This folder holds another OhanPass vault"; return
+        } catch (e: Exception) { Sync.Merged(f, contents, 0, false, true) }
+        var write = m.write
+        var taken = m.taken
+        var slots = m.newSlots
+        val merged = mutableListOf<android.net.Uri>()
+        for (d in found.conflicts) {
+            val other = runCatching { VaultFile.decode(d.text) }.getOrNull() ?: continue
+            val c = runCatching { Sync.merge(m.file, m.contents, other, k, now) }.getOrNull() ?: continue
+            if (c.taken > 0 || c.newSlots) write = true
+            taken += c.taken; slots = slots || c.newSlots
+            m = c; merged += d.uri
+        }
+        if (taken > 0 || slots) {
+            contents = m.contents; file = m.file; persist(m.file)
+            note = when {
+                slots -> "The master password was changed on your other phone. Use the new one from now on"
+                else -> "$taken change${if (taken == 1) "" else "s"} from your other phone"
+            }
+        }
+        val text = if (write) m.file.encode() else null
+        val ok = folder {
+            if (text != null) SyncFolder.write(context, tree, found.main?.uri, text)
+            merged.forEach { SyncFolder.delete(context, it) }
+        }
+        if (ok.isSuccess) { syncProblem = null; syncedAt = now; prefs.syncedAt = now } else syncProblem = "Couldn't write to the folder"
+    }
+
+    /**
+     * Joins the vault in the sync folder: this phone's items go into it, and from then on this
+     * phone opens with that vault's master password and Emergency Kit. Fingerprint unlock is set up again.
+     */
+    fun join(password: String, done: () -> Unit) = work {
+        val r = joining ?: return@work
+        val k = try { withContext(Dispatchers.Default) { r.unlock(VaultFile.PASSWORD, password.toByteArray()) } } catch (e: WrongKey) {
+            error = "That's not the master password of the vault in that folder"; return@work
+        }
+        val theirs = try { r.read(k) } catch (e: Exception) { k.wipe(); error = "That vault couldn't be read"; return@work }
+        val (merged, _) = Vault.merge(theirs, contents, now())
+        val n = r.with(k, merged)
+        key?.wipe(); key = k
+        file = n; contents = merged; persist(n)
+        if (bioOn) bioTurnOff()
+        prefs.passwordAt = System.currentTimeMillis()
+        joining = null; syncProblem = null
+        note = "Joined. Use that vault's master password from now on"
+        sync()
+        done()
+    }
+
+    /** Leaves the folder's other vault alone and stops syncing. */
+    fun dontJoin() { syncOff() }
 
     // ---------- Codes ----------
 
@@ -464,6 +613,18 @@ class Model(
         val now = now()
         save(Vault.used(if (r != i) Vault.update(contents, r, now) else contents, i.id, now))
         return r
+    }
+
+    /**
+     * A suggested password, used: saved at once, before the site has it, so it's never lost.
+     * On [target] the old password moves to its history; otherwise it's a new login. It also
+     * goes in the generator's "Made recently".
+     */
+    fun useSuggested(w: com.ohansoftwares.ohanpass.core.Fill.Where, username: String, password: String, target: Item?, title: String?) {
+        val now = now()
+        val i = com.ohansoftwares.ohanpass.core.Fill.suggested(w, username, password, target, now).let { if (it.id.isEmpty() && title != null) it.copy(title = title) else it }
+        val c = Vault.generated(contents, password, now)
+        save(if (i.id.isEmpty()) Vault.add(c, i.copy(id = Item.newId()), now) else Vault.update(c, i, now))
     }
 
     /** A sign-in another app sent: a new login, or a new password for one that's here. */

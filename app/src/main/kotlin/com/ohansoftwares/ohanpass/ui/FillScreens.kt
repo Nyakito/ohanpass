@@ -34,6 +34,8 @@ import com.ohansoftwares.ohanpass.core.Vault
 import com.ohansoftwares.ohanpass.fill.Form
 import com.ohansoftwares.ohanpass.fill.place
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 /** Autofill before there's a vault. */
 @Composable
@@ -103,11 +105,13 @@ fun FillSave(model: Model, form: Form, onDone: () -> Unit) {
             return@Column
         }
         val update = plan.id.isNotEmpty()
+        // Only the username is new: a login saved with a suggested password before you typed it.
+        val nameOnly = update && model.contents.items.firstOrNull { it.id == plan.id }?.password == plan.password
         Tile(plan.title, Kind.LOGIN, size = 64.dp)
         Spacer(Modifier.height(18.dp))
-        DotText(if (update) "New password?" else "Save login?", size = 26.sp)
+        DotText(if (nameOnly) "Add username?" else if (update) "New password?" else "Save login?", size = 26.sp)
         Spacer(Modifier.height(8.dp))
-        Say(if (update) "Replace the password of ${plan.title} with the one you just used. The old one stays in its history." else "Keep this sign-in for $where in OhanPass.", color = Grey)
+        Say(if (nameOnly) "Add ${plan.username} to ${plan.title}, the login OhanPass saved with this password." else if (update) "Replace the password of ${plan.title} with the one you just used. The old one stays in its history." else "Keep this sign-in for $where in OhanPass.", color = Grey)
         Spacer(Modifier.height(20.dp))
         Column(Modifier.fillMaxWidth().card(24.dp)) {
             if (plan.username.isNotEmpty()) { FieldRow("Username", plan.username); Rule() }
@@ -116,7 +120,7 @@ fun FillSave(model: Model, form: Form, onDone: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Pill("Not now", Modifier.weight(1f), dark = true, onClick = onDone)
-            Pill(if (update) "Update" else "Save", Modifier.weight(1f)) { model.saveFill(plan); onDone() }
+            Pill(if (nameOnly) "Add" else if (update) "Update" else "Save", Modifier.weight(1f)) { model.saveFill(plan); onDone() }
         }
     }
 }
@@ -138,5 +142,60 @@ fun AutofillCard(onSet: () -> Unit) {
         Say("Fill your sign-ins and 2FA codes in apps and browsers, save new ones$keys. In Chrome, also turn on Settings › Autofill services › Autofill using another service.", size = 14.sp, color = Grey)
         Spacer(Modifier.height(16.dp))
         Pill("Set as autofill", Modifier.fillMaxWidth(), onClick = onSet)
+    }
+}
+
+/**
+ * "Suggest a strong password": one made here, where it will be saved (a new login, or a new
+ * password on a login for this place), and Use, which saves it and fills it in.
+ */
+@Composable
+fun FillSuggest(model: Model, form: Form, onUse: (password: String, username: String) -> Unit, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    val context = LocalContext.current
+    val where = remember { place(context, form.where) }
+    var plain by remember { mutableStateOf(false) }
+    var pw by remember(plain) { mutableStateOf(com.ohansoftwares.ohanpass.core.Generator.make(com.ohansoftwares.ohanpass.core.Recipe(symbols = !plain))) }
+    val here = remember(model.contents) { Fill.logins(model.contents, form.where) }
+    // A change-password form has a current-password field besides the new ones.
+    val changing = form.signup && form.pass.size > form.fresh.size
+    var target by remember { mutableStateOf(Fill.target(model.contents, form.where, form.userValue, changing)) }
+    // What the form had when Android asked, which may be from before you typed: check or type it here.
+    var user by remember { mutableStateOf(form.userValue) }
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Header("Strong password", onBack = onClose)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().card(24.dp).padding(start = 20.dp, end = 10.dp, top = 18.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Say(pw, Modifier.weight(1f), size = 19.sp, weight = 500)
+                RoundButton(Icons.DICE, "Another one", size = 44.dp, tint = Raised) { pw = com.ohansoftwares.ohanpass.core.Generator.make(com.ohansoftwares.ohanpass.core.Recipe(symbols = !plain)) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.fillMaxWidth().card(24.dp)) {
+                SettingSwitch(Icons.KEY, "No symbols", "For sites that won't take them", plain) { plain = it }
+            }
+            Spacer(Modifier.height(20.dp))
+            Caption("SAVE IT AS", Modifier.padding(start = 6.dp, bottom = 9.dp))
+            if (target == null) {
+                Field(user, { user = it }, "Username or email for $where", lead = Icons.PERSON, keyboard = androidx.compose.ui.text.input.KeyboardType.Email)
+                Spacer(Modifier.height(10.dp))
+            }
+            Column(Modifier.fillMaxWidth().card(24.dp)) {
+                Entry("A new login for $where", user.ifEmpty { null }, onClick = { target = null }) { if (target == null) Icon(Icons.CHECK, color = White) }
+                here.forEach { i ->
+                    Rule()
+                    Entry("New password for ${i.title}", i.username.ifEmpty { null }, onClick = { target = i }) { if (target?.id == i.id) Icon(Icons.CHECK, color = White) }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Say(
+                if (target != null) "OhanPass saves it now, as you use it. The old password stays in the login's history."
+                else "OhanPass saves it now, as you use it, so it's kept even if the page doesn't finish.",
+                Modifier.padding(horizontal = 8.dp), size = 13.sp, color = Grey,
+            )
+        }
+        Pill("Use password", Modifier.fillMaxWidth().padding(16.dp)) {
+            model.useSuggested(form.where, user.trim(), pw, target, if (form.where.web) null else where)
+            onUse(pw, target?.username?.ifEmpty { null } ?: user.trim())
+        }
     }
 }

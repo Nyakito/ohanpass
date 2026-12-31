@@ -43,4 +43,24 @@ class FillTest {
         assertEquals("", fresh.id); assertEquals("Example", fresh.title); assertEquals(listOf("https://example.co.uk"), fresh.urls)
         assertEquals("Spotify", Fill.saving(c, Fill.Where("com.spotify.music", null), "a", "b", 5)!!.title)
     }
+
+    @Test fun suggestedPasswordsGoTheRightWay() {
+        val web = Fill.Where("com.android.chrome", "github.com", browser = true)
+        // A sign-up on a site with no login for that account: a new login.
+        assertEquals(null, Fill.target(c, web, "new@mail.com", changing = false))
+        val fresh = Fill.suggested(web, "new@mail.com", "S3cret!", null, 5)
+        assertEquals("", fresh.id); assertEquals("Github", fresh.title); assertEquals(listOf("https://github.com"), fresh.urls)
+        // The same username: that login's password changes.
+        val mine = c.items.first { it.id == "gh" }
+        assertEquals("gh", Fill.target(c, web, mine.username, changing = false)?.id)
+        // A change-password form with no username shown: the only login here.
+        assertEquals("gh", Fill.target(c, web, "", changing = true)?.id)
+        assertEquals(null, Fill.target(c, web, "", changing = false), "a sign-up with no username is a new login")
+        val changed = Fill.suggested(web, "", "N3w!", mine, 5)
+        assertEquals("gh", changed.id); assertEquals("N3w!", changed.password); assertEquals(mine.username, changed.username)
+        // Saved before the username was typed: the next save adds the username, not a second login.
+        val early = Fill.suggested(web, "", "S3cret!", null, 5).copy(id = "new")
+        val later = Fill.saving(Contents(c.items + early), web, "late@mail.com", "S3cret!", 6)!!
+        assertEquals("new", later.id); assertEquals("late@mail.com", later.username)
+    }
 }

@@ -10,7 +10,22 @@ import kotlinx.serialization.json.Json
 data class Contents(
     val items: List<Item> = emptyList(),
     val generated: List<Generated> = emptyList(),
+    /**
+     * What was deleted for good, and when: item IDs, and "key:<id>" for a passkey taken off its
+     * login. Kept [Vault.FORGET_DAYS] days, so a phone that syncs learns of it instead of bringing it back.
+     */
+    val deleted: Map<String, Long> = emptyMap(),
+    /** The key slots these contents vouch for (see [Sync]). */
+    val vouch: Vouch? = null,
 )
+
+/**
+ * The slots a vault's contents vouch for: a digest of them and a number that goes up with each
+ * change of master password or kit. It's sealed inside the contents, so a sync file whose slots
+ * were swapped or rolled back can't pass for a newer change.
+ */
+@Serializable
+data class Vouch(val generation: Int, val slots: String)
 
 @Serializable
 data class Generated(val password: String, val at: Long)

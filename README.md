@@ -54,6 +54,7 @@ Inspired by the best: 1Password's login-plus-code, Apple Passwords' calm list, P
 - **On screen.** Every screen is secure: no screenshots, and the vault is blank in recent apps. The app locks after a time you choose, and when the screen turns off.
 - **Clipboard.** Copied passwords and codes are marked sensitive, so the keyboard doesn't show them. They're cleared after 30 seconds (you can change that), and at once when the vault locks.
 - **Backups.** Android's cloud backup and phone-to-phone transfer are off for the vault. You back up by saving the sealed `.ohanpass` file, which opens with the same master password or Emergency Kit. It goes wherever your file picker (or Opick) puts it, or to Downloads on phones without one.
+- **Sync.** Phones sync through one sealed `.ohanpass` file in a folder you choose. Only that file is written there, sealed like a backup, and OhanPass reads nothing else in the folder. The app that moves the folder between phones (Syncthing, Nextcloud, Google Drive) sees only the sealed file. A file that doesn't open as your vault is never written over. The master password and Emergency Kit sit outside the sealed part, so the sealed part vouches for them: a phone takes another's master password only when it's newer and the sealed part names exactly it, so an old or swapped file can't bring back an old password. Changing the master password doesn't change the vault key, so someone who has both an old copy of the file and the old password could still open later copies. If you think the old password got out, stop syncing, make a new vault, and move your items into it.
 - **2FA codes.** Their setup keys are sealed in the same vault as the passwords, never anywhere else. **Codes need their own unlock** (Settings) adds a fingerprint or master-password check before codes show, even with the vault open. It's an extra check, not a second lock on the file.
 - **Imports.** Export files and transfer codes are read on the phone. Exports with a password (Aegis, 2FAS) are opened with it there, and the password isn't kept.
 - **Autofill.** While the vault is locked, autofill only offers "Unlock OhanPass": it can't see what's inside. Logins are offered to a website only when the request comes from a browser on Google's list of trusted browsers and the installed app's signing certificate matches that list. An app that just claims a site gets nothing. An app is offered only the logins you've picked for it once; look-alike names never match. The list ships inside the app, so nothing is looked up online.
@@ -73,6 +74,7 @@ Inspired by the best: 1Password's login-plus-code, Apple Passwords' calm list, P
 - **Lock** at the top locks at once. Settings sets how soon it locks after you leave, and whether turning the screen off locks it.
 - **Forgot the master password?** On the lock screen, tap **Forgot it?** and type the 12 kit words; then choose a new one.
 - **Back up** from Settings. On a new phone, choose **Restore a backup** on the first screen: the backup becomes your vault, with its own master password. On a phone that already has a vault, restoring adds what's missing and keeps the newest copy of each item.
+- **Sync** (Settings › **Sync with a folder**): pick a folder that a sync app keeps the same on your phones, such as Syncthing, Nextcloud or Google Drive. OhanPass keeps `OhanPass.ohanpass` there, sealed. It syncs when the vault opens, when you come back to the app, and a moment after each change. On the second phone, pick the same folder. If that phone has its own vault, OhanPass offers to **join** the one in the folder: its items go in too, and from then on it opens with that vault's master password and kit (turn fingerprint unlock on again after). Edits on both phones meet: the newest edit of each item wins, and nothing is lost. Deleting for good, the trash, favourites, passkeys and counter codes all travel. When Syncthing keeps a conflict copy of the file, OhanPass merges it in and removes it. On a phone without Android's file picker, Opick 0.1.3 or newer picks the folder.
 - **Wi-Fi:** on a network's page, **Share as QR code** shows a code any phone camera can join.
 - **Autofill:** tap **Set as autofill** at the top of Settings and pick OhanPass. In a sign-in form, your logins show above the keyboard (or under the field). **Search OhanPass** picks any login, and OhanPass offers it in that app or site from then on. In a code field, the login's 2FA code is offered too. After you sign in with a new password, Android asks whether to save it to OhanPass. In Chrome, also turn on **Settings › Autofill services › Autofill using another service**.
 - **Passkeys** (Android 14 and newer): when a site offers to make a passkey, choose OhanPass. It goes on your login for that site, or on a new one. Signing in on that site then takes a check that it's you (your fingerprint if fingerprint unlock is on, otherwise the master password) instead of typing a password. Right after you unlock OhanPass, the unlock counts as that check.
@@ -116,6 +118,17 @@ Each phase ships as its own release, and each item is ticked off as it lands.
 - [x] Settings page modelled on the N files app, like the other Ohan apps, with renaming by preset names (OhanPass, Passwords, Vault, Keys).
 - [x] Faster start-up from a baseline profile.
 
+### Phase 4: sync and proof
+
+- [x] Sync between phones through one sealed `.ohanpass` file in a folder you choose (Google Drive, Syncthing, Nextcloud and the like), picked with Android's file picker or Opick. OhanPass itself still never goes online.
+- [x] Merging that never loses anything: deletions, trash, favourites, passkeys and 2FA counters all carry over, and the newest edit wins.
+- [x] A master password change on one phone reaches the others, and an old copy of the file can't bring back an old password.
+- [x] A strong password suggested in every password field, first on sign-up and change-password forms. Using it saves it at once: a new login for the site, or the new password on your login there (the old one stays in its history).
+- [ ] Passkeys come in with Bitwarden exports.
+- [x] A sign-in being saved survives Android closing OhanPass in the background.
+- [ ] The 1Password and Proton Pass imports checked against their published export formats.
+- [ ] Browser saving, the Quick Settings tile and fingerprint checks proven on a phone.
+
 ## Install
 
 You need an Android phone running **Android 10 or newer**.
@@ -150,7 +163,7 @@ adb shell am start -n com.ohansoftwares.ohanpass/.MainActivity --ez demo true --
 
 ## Privacy
 
-The vault is sealed on your phone and never sent anywhere. OhanPass doesn't go online at all: imports read files and QR codes on the phone. It keeps the internet permission for importing from other apps, and will only connect when you ask for that. The camera is used only while the scanner is open, and its frames are never kept. It never sends your vault, your master password or which sites you use. Nothing is shared unless you save a backup or an Emergency Kit file. Android's cloud backup is turned off for it.
+The vault is sealed on your phone. OhanPass doesn't go online at all, and has no servers: imports read files and QR codes on the phone. It keeps the internet permission for importing from other apps, and will only connect when you ask for that. The camera is used only while the scanner is open, and its frames are never kept. It never sends your vault, your master password or which sites you use. Nothing leaves the app unless you save a backup or an Emergency Kit file, or turn on sync, which writes the sealed vault file to the folder you picked. What a sync app does with that folder is up to that app. Android's cloud backup is turned off for it.
 
 ## License
 

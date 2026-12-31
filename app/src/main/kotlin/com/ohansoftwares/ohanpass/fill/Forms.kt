@@ -14,9 +14,17 @@ class Form(
     val otp: List<AutofillId>,
     val userValue: String,
     val passValue: String,
+    /** The password fields that want a new password: on a sign-up or change-password form. */
+    val fresh: List<AutofillId> = emptyList(),
 ) {
     val all get() = (user + pass + otp).distinct()
     val empty get() = all.isEmpty()
+    /** The fields a saved password goes in: the current-password ones, or all of them. */
+    val current get() = (pass - fresh.toSet()).ifEmpty { pass }
+    /** Where a suggested password goes: the new-password fields (and their "confirm"), or the one password field. */
+    val forNew get() = fresh.ifEmpty { pass }
+    /** A form for making an account or changing its password, not for signing in. */
+    val signup get() = fresh.isNotEmpty()
 }
 
 /** Reads the fields Android shows us: their hints, their web form attributes, their input types, and their names. */
@@ -26,6 +34,8 @@ object Forms {
     private val OTP = Regex("otp|totp|2fa|mfa|one.?time|verif|auth.?code|security.?code|sms.?code|\\bcode\\b|token", RegexOption.IGNORE_CASE)
     private val PASS = Regex("pass|pwd|kennwort|contrase|mot.de.passe|senha|parol", RegexOption.IGNORE_CASE)
     private val USER = Regex("user|e.?mail|login|account|phone|mobile|identifier|\\bid\\b|nick", RegexOption.IGNORE_CASE)
+    private val NEW = Regex("new|confirm|repeat|retype|re.?enter|again|create|choose|register|sign.?up|neu|nouveau|nuevo", RegexOption.IGNORE_CASE)
+    private val CURRENT = Regex("current|old|existing|actual", RegexOption.IGNORE_CASE)
     private val SKIP = setOf("hidden", "submit", "button", "checkbox", "radio", "search", "image", "reset", "file")
 
     private class Seen(val node: AssistStructure.ViewNode, val role: Role?)
@@ -50,9 +60,39 @@ object Forms {
             if (before != null) user = listOf(before)
         }
         if (pass.isEmpty() && user.isEmpty() && otp.isEmpty()) return null
+        val fresh = fresh(pass.map { it.node })
         fun text(l: List<Seen>) = l.firstNotNullOfOrNull { v -> v.node.autofillValue?.takeIf { it.isText }?.textValue?.toString()?.takeIf { it.isNotEmpty() } }.orEmpty()
-        return Form(Fill.Where(pkg, domain, browser = domain != null && browser(pkg)), user.map { it.node.autofillId!! }, pass.map { it.node.autofillId!! }, otp.map { it.node.autofillId!! }, text(user), text(pass))
+        return Form(Fill.Where(pkg, domain, browser = domain != null && browser(pkg)), user.map { it.node.autofillId!! }, pass.map { it.node.autofillId!! }, otp.map { it.node.autofillId!! }, text(user), text(pass), fresh)
     }
+
+    /**
+     * Which password fields want a new password. Marked ones count first (autofill hints, the web
+     * "new-password", or names like "confirm"); unmarked, two fields are a password and its
+     * confirmation, and with three the first is the current one. One unmarked field is a sign-in.
+     */
+    private fun fresh(fields: List<AssistStructure.ViewNode>): List<AutofillId> {
+        fun mark(n: AssistStructure.ViewNode): Boolean? {
+            // Apps say "newPassword"; browsers pass on the web's "new-password".
+            n.autofillHints?.map(::plain)?.let { h -> if (h.any { "newpassword" in it }) return true; if (h.any { it == "password" || "currentpassword" in it }) return false }
+            val a = attrs(n)
+            val auto = a["autocomplete"]?.lowercase().orEmpty()
+            if ("new-password" in auto) return true
+            if ("current-password" in auto) return false
+            val words = listOfNotNull(n.idEntry, n.hint, a["name"], a["id"], a["placeholder"], a["aria-label"]).joinToString(" ")
+            return when { CURRENT.containsMatchIn(words) -> false; NEW.containsMatchIn(words) -> true; else -> null }
+        }
+        val marks = fields.map(::mark)
+        val picked = when {
+            marks.any { it == true } -> fields.filterIndexed { i, _ -> marks[i] == true }
+            marks.any { it == false } && fields.size > 1 -> fields.filterIndexed { i, _ -> marks[i] != false }
+            fields.size == 2 -> fields
+            fields.size >= 3 -> fields.drop(1)
+            else -> emptyList()
+        }
+        return picked.mapNotNull { it.autofillId }
+    }
+
+    private fun plain(hint: String) = hint.lowercase().filter { it.isLetterOrDigit() }
 
     private fun editable(n: AssistStructure.ViewNode): Boolean {
         val html = n.htmlInfo
@@ -64,7 +104,7 @@ object Forms {
         n.htmlInfo?.attributes.orEmpty().associate { it.first.lowercase() to (it.second ?: "") }
 
     private fun role(n: AssistStructure.ViewNode): Role? {
-        n.autofillHints?.map { it.lowercase() }?.let { hints ->
+        n.autofillHints?.map(::plain)?.let { hints ->
             when {
                 hints.any { "otp" in it || "onetimecode" in it || "2fa" in it } -> return Role.OTP
                 hints.any { "password" in it } -> return Role.PASS

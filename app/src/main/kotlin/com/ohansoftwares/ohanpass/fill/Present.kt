@@ -30,10 +30,6 @@ import com.ohansoftwares.ohanpass.core.Item
 import com.ohansoftwares.ohanpass.core.OtpType
 import com.ohansoftwares.ohanpass.ui.grouped
 
-/** A sign-in waiting for the answer to "Save login?". In memory only, never in an intent. */
-object Pending {
-    @Volatile var save: Form? = null
-}
 
 /** The name to show for where a form is: the website, or the app's own name. */
 fun place(c: Context, w: Fill.Where): String =
@@ -93,7 +89,18 @@ object Present {
 
     /** A login's username and password for this form's fields. */
     fun login(c: Context, f: Form, i: Item, spec: InlinePresentationSpec? = null): Dataset =
-        dataset(c, i.id, f.user.map { it to i.username } + f.pass.map { it to i.password }, Shown(i.title, i.username.ifEmpty { "Password" }), spec)
+        dataset(c, i.id, f.user.map { it to i.username } + f.current.map { it to i.password }, Shown(i.title, i.username.ifEmpty { "Password" }), spec)
+
+    /**
+     * A suggested password, once you've chosen it: in the new-password field and its confirmation,
+     * and the username it was saved with in the username field, so there's nothing left to save.
+     */
+    fun password(c: Context, f: Form, password: String, username: String): Dataset =
+        dataset(c, "made", (if (username.isNotEmpty()) f.user.map { it to username } else emptyList()) + f.forNew.map { it to password }, Shown("Strong password", "Saved in OhanPass"), null)
+
+    /** "Suggest a strong password": opens our screen, which makes one and saves it as you use it. */
+    private fun suggest(c: Context, f: Form, spec: InlinePresentationSpec?): Dataset =
+        dataset(c, null, f.forNew.map { it to null }, Shown("Suggest a strong password", "OhanPass saves it for ${place(c, f.where)}"), spec, sender(c, FillActivity.SUGGEST, 4))
 
     /** A login's 2FA code for this form's one-time-code fields. */
     fun code(c: Context, f: Form, i: Item, now: Long, spec: InlinePresentationSpec? = null): Dataset? {
@@ -102,10 +109,21 @@ object Present {
         return dataset(c, "code-" + i.id, f.otp.map { it to code }, Shown("2FA code · ${i.title}", grouped(code)), spec)
     }
 
+    /**
+     * Android sends these while OhanPass is in the background; since Android 14 an app must say
+     * its own screens may open then, or Android blocks them (the "Save login?" screen was).
+     */
+    @Suppress("DEPRECATION")
+    private fun mayOpen(): android.os.Bundle? = when {
+        Build.VERSION.SDK_INT >= 36 -> android.app.ActivityOptions.makeBasic().setPendingIntentCreatorBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS).toBundle()
+        Build.VERSION.SDK_INT >= 34 -> android.app.ActivityOptions.makeBasic().setPendingIntentCreatorBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle()
+        else -> null
+    }
+
     private fun sender(c: Context, mode: String, n: Int): IntentSender =
         PendingIntent.getActivity(
             c, n, Intent(c, FillActivity::class.java).putExtra(FillActivity.MODE, mode),
-            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE,
+            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE, mayOpen(),
         ).intentSender
 
     /** Asks to save a sign-in when the form is sent, if it has a password field. */
@@ -129,9 +147,12 @@ object Present {
         if (f.otp.isNotEmpty() && !codesLocked) {
             Fill.codes(contents, f.where).filter { it.otp!!.type != OtpType.HOTP }.take(3).forEach { i -> code(c, f, i, now, spec(req, n++))?.let(sets::add) }
         }
+        // On a sign-up or change-password form the suggestion comes first; elsewhere after your logins.
+        if (f.signup) sets += suggest(c, f, spec(req, n++))
         if (f.user.isNotEmpty() || f.pass.isNotEmpty()) {
             Fill.logins(contents, f.where).take(4).forEach { i -> sets += login(c, f, i, spec(req, n++)) }
         }
+        if (f.pass.isNotEmpty() && !f.signup) sets += suggest(c, f, spec(req, n++))
         if (f.user.isNotEmpty() || f.pass.isNotEmpty()) {
             sets += dataset(c, null, f.all.map { it to null }, Shown("Search OhanPass", "Pick a login for ${place(c, f.where)}"), spec(req, n++), sender(c, FillActivity.PICK, 2))
         }
@@ -156,5 +177,25 @@ object Present {
         }.build()
     }
 
-    fun saveSender(c: Context): IntentSender = sender(c, FillActivity.SAVE, 3)
+    /**
+     * "Save login?" for a sign-in that was sent. The sign-in rides in the intent, to OhanPass's
+     * own screen only and unchangeable, so it isn't lost if Android closes OhanPass meanwhile.
+     * Android holds it until you answer, as it holds the form's values already.
+     */
+    fun saveSender(c: Context, f: Form): IntentSender =
+        PendingIntent.getActivity(
+            c, 3,
+            Intent(c, FillActivity::class.java).putExtra(FillActivity.MODE, FillActivity.SAVE)
+                .putExtra(FillActivity.PKG, f.where.pkg).putExtra(FillActivity.DOMAIN, f.where.domain).putExtra(FillActivity.BROWSER, f.where.browser)
+                .putExtra(FillActivity.USER, f.userValue).putExtra(FillActivity.PASS, f.passValue),
+            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE, mayOpen(),
+        ).intentSender
+
+    /** The sign-in [saveSender] carries, back as a form with no fields. */
+    fun saved(i: Intent): Form? {
+        val pkg = i.getStringExtra(FillActivity.PKG) ?: return null
+        val pass = i.getStringExtra(FillActivity.PASS)?.takeIf { it.isNotEmpty() } ?: return null
+        val w = Fill.Where(pkg, i.getStringExtra(FillActivity.DOMAIN), i.getBooleanExtra(FillActivity.BROWSER, false))
+        return Form(w, emptyList(), emptyList(), emptyList(), i.getStringExtra(FillActivity.USER).orEmpty(), pass)
+    }
 }

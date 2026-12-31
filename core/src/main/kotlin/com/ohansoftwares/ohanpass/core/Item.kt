@@ -72,8 +72,14 @@ data class Item(
     fun edited(new: Item, now: Long): Item {
         val changed = kind != Kind.NOTE && kind != Kind.CODE && password.isNotEmpty() && new.password != password
         val history = if (changed) (listOf(OldPassword(password, now)) + history).take(MAX_HISTORY) else history
-        return new.copy(id = id, created = created, modified = now, used = used, trashed = trashed, history = history)
+        return new.copy(id = id, created = created, modified = stamp(now), used = used, trashed = trashed, history = history)
     }
+
+    /**
+     * When a change made now counts as made: never before the last change this phone has seen,
+     * so an edit here beats what came from a phone whose clock runs ahead.
+     */
+    fun stamp(now: Long) = maxOf(now, modified + 1)
 
     companion object {
         const val MAX_HISTORY = 20

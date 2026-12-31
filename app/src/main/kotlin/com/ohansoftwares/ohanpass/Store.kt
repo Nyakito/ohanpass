@@ -62,4 +62,15 @@ class Prefs(context: Context, name: String) {
     var bioLost: Boolean
         get() = p.getBoolean("bioLost", false)
         set(v) = p.edit().putBoolean("bioLost", v).apply()
+    /** The folder the vault syncs through, as the picker gave it; null when sync is off. */
+    var syncTree: String?
+        get() = p.getString("syncTree", null)
+        set(v) = p.edit().putString("syncTree", v).apply()
+    var syncName: String?
+        get() = p.getString("syncName", null)
+        set(v) = p.edit().putString("syncName", v).apply()
+    /** When the vault and the sync file last matched. */
+    var syncedAt: Long
+        get() = p.getLong("syncedAt", 0)
+        set(v) = p.edit().putLong("syncedAt", v).apply()
 }

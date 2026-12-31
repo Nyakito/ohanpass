@@ -75,7 +75,9 @@ Once opened, `contents` is JSON:
       }]
     }
   ],
-  "generated": [{ "password": "", "at": 0 }]
+  "generated": [{ "password": "", "at": 0 }],
+  "deleted": { "item ID, or key:credential ID": 0 },
+  "vouch": { "generation": 1, "slots": "SHA-256 of the slots, hex" }
 }
 ```
 
@@ -85,9 +87,24 @@ Once opened, `contents` is JSON:
 
 Times are milliseconds since 1970 (UTC). `trashed` is 0 unless the item is in the trash; items there longer than 30 days are removed when the vault opens.
 
+## Merging
+
+Restoring a backup and syncing both merge two copies of the contents:
+
+- For an item in both, the one with the later `modified` wins. A change made on a phone is stamped no earlier than one millisecond after the item's last change there, so a phone whose clock runs ahead can't keep winning.
+- What only adds is kept from both: passkeys (joined by `id`, with the later `used`), the item's `used`, and a counter code's `counter` (the higher one, so a code never comes round again).
+- `deleted` notes what was removed for good: an item's ID, or `key:` and a passkey's ID for a passkey taken off a login. Each note is kept 90 days. An item stays deleted unless it was changed after the note. A passkey that's noted stays off. Restoring a backup is the exception: what the backup holds comes back, and its notes are dropped.
+- Trashing, restoring and favouriting change `modified`, so they travel too.
+
+## Sync
+
+The sync file is a vault file like any other, named `OhanPass.ohanpass`, in a folder the user picks. A phone reads it, merges it into its own contents, and writes it back only when it lacks something the phone has. A file that doesn't open with the phone's vault key is never written over: the phone offers to join that vault instead.
+
+The slots are outside the sealed contents, so `vouch` in the contents names them: a generation, raised by one with each new master password or Emergency Kit, and the SHA-256 of the slots' JSON. A phone takes the sync file's slots only when its contents vouch for exactly those slots with a higher generation than its own. When two phones changed the master password while apart, both are at the same generation; both then keep the slots whose digest sorts last, so they agree. Rolling back the file, or putting old slots onto new contents, changes nothing.
+
 ## Versions
 
-A reader refuses a file whose `version` is newer than it knows. Within a version, readers ignore fields they don't know, so later releases can add fields without breaking older backups. (OhanPass 0.1, before codes, can't read a vault that holds a `CODE` item: update it first. OhanPass 0.2 and older read a vault with passkeys but drop them the next time they save it, so restore a backup with passkeys only on 0.3 or newer.)
+A reader refuses a file whose `version` is newer than it knows. Within a version, readers ignore fields they don't know, so later releases can add fields without breaking older backups. (OhanPass 0.1, before codes, can't read a vault that holds a `CODE` item: update it first. OhanPass 0.2 and older read a vault with passkeys but drop them the next time they save it, so restore a backup with passkeys only on 0.3 or newer. OhanPass 0.3 and older drop `deleted` and `vouch` when they save: don't sync with them.)
 
 ## Fingerprint unlock
 

@@ -22,12 +22,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import com.ohansoftwares.ohanpass.core.Fill
 import com.ohansoftwares.ohanpass.core.Item
-import com.ohansoftwares.ohanpass.fill.Pending
 import com.ohansoftwares.ohanpass.fill.Present
 import com.ohansoftwares.ohanpass.ui.Black
 import com.ohansoftwares.ohanpass.ui.FillPicker
 import com.ohansoftwares.ohanpass.ui.FillSave
 import com.ohansoftwares.ohanpass.ui.FillSetup
+import com.ohansoftwares.ohanpass.ui.FillSuggest
 import com.ohansoftwares.ohanpass.ui.Lock
 
 /**
@@ -40,6 +40,12 @@ class FillActivity : ComponentActivity() {
         const val UNLOCK = "unlock"
         const val PICK = "pick"
         const val SAVE = "save"
+        const val SUGGEST = "suggest"
+        const val PKG = "pkg"
+        const val DOMAIN = "domain"
+        const val BROWSER = "browser"
+        const val USER = "user"
+        const val PASS = "pass"
     }
 
     private lateinit var model: Model
@@ -59,7 +65,7 @@ class FillActivity : ComponentActivity() {
         model = (application as PassApp).model(false)
         val mode = intent.getStringExtra(MODE) ?: UNLOCK
         // What to fill comes with the intent Android sends, so it's always this request's form.
-        val form = if (mode == SAVE) Pending.save.also { Pending.save = null } else structure()?.let { s -> Forms.read(s) { Browsers.trusted(this, it) } }
+        val form = if (mode == SAVE) Present.saved(intent) else structure()?.let { s -> Forms.read(s) { Browsers.trusted(this, it) } }
         inline = if (Build.VERSION.SDK_INT >= 31) intent.parcel(AutofillManager.EXTRA_INLINE_SUGGESTIONS_REQUEST) else null
         if (form == null) { finish(); return }
         setContent {
@@ -68,19 +74,15 @@ class FillActivity : ComponentActivity() {
                     model.state == State.SETUP -> FillSetup { finish() }
                     model.state != State.OPEN -> Lock(model, this@FillActivity)
                     mode == SAVE -> FillSave(model, form, onDone = { finish() })
-                    mode == UNLOCK && canAnswer(form) -> androidx.compose.runtime.LaunchedEffect(Unit) {
+                    mode == SUGGEST -> FillSuggest(model, form, onUse = { pw, user -> reply(Present.password(this@FillActivity, form, pw, user)) }, onClose = { finish() })
+                    // Just unlocked: answer with what's here (logins, a suggested password, search).
+                    mode == UNLOCK -> androidx.compose.runtime.LaunchedEffect(Unit) {
                         reply(Present.open(this@FillActivity, form, model.contents, model.codesLocked, inline))
                     }
                     else -> FillPicker(model, form, onPick = { pick(form, it, mode) }, onClose = { finish() })
                 }
             }
         }
-    }
-
-    /** Just unlocked for a form whose logins are here: it's answered with them at once. */
-    private fun canAnswer(form: com.ohansoftwares.ohanpass.fill.Form): Boolean {
-        if (Fill.logins(model.contents, form.where).isNotEmpty()) return true
-        return form.otp.isNotEmpty() && !model.codesLocked && Fill.codes(model.contents, form.where).isNotEmpty()
     }
 
     private fun pick(form: com.ohansoftwares.ohanpass.fill.Form, i: Item, mode: String) {

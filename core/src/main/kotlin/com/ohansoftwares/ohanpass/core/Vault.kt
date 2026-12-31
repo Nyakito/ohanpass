@@ -12,21 +12,48 @@ object Vault {
     fun add(c: Contents, item: Item, now: Long) =
         c.copy(items = c.items + item.copy(id = item.id.ifEmpty { Item.newId() }, created = now, modified = now))
 
-    fun update(c: Contents, item: Item, now: Long) =
-        c.copy(items = c.items.map { if (it.id == item.id) it.edited(item, now) else it })
+    /**
+     * An edit, saved. [started] is the item as it was when the editor opened: a sync may have
+     * changed it since, and what the sync brought (a passkey, a counter) isn't undone by the edit.
+     */
+    fun update(c: Contents, item: Item, now: Long, started: Item? = null): Contents {
+        val old = c.items.firstOrNull { it.id == item.id }
+        val before = started ?: old
+        // Passkeys taken off in the editor are noted, so syncing doesn't put them back.
+        val removed = before?.passkeys.orEmpty().map { it.id } - item.passkeys.map { it.id }.toSet()
+        val keys = if (old == null) item.passkeys
+            else old.passkeys.filter { it.id !in removed } + item.passkeys.filter { k -> old.passkeys.none { it.id == k.id } }
+        val otp = item.otp?.let { o -> old?.otp?.takeIf { it.secret == o.secret && it.counter > o.counter }?.let { o.copy(counter = it.counter) } ?: o }
+        val saved = item.copy(passkeys = keys, otp = otp)
+        return c.copy(
+            items = c.items.map { if (it.id == item.id) it.edited(saved, now) else it },
+            deleted = if (removed.isEmpty()) c.deleted else c.deleted + removed.associate { "key:$it" to now },
+        )
+    }
 
-    fun favourite(c: Contents, id: String, on: Boolean) = change(c, id) { it.copy(favourite = on) }
+    fun favourite(c: Contents, id: String, on: Boolean, now: Long) = change(c, id) { it.copy(favourite = on, modified = it.stamp(now)) }
     fun used(c: Contents, id: String, now: Long) = change(c, id) { it.copy(used = now) }
     /** Marks one of a login's passkeys used, without counting as an edit. */
     fun usedKey(c: Contents, id: String, key: String, now: Long) =
         change(c, id) { i -> i.copy(used = now, passkeys = i.passkeys.map { if (it.id == key) it.copy(used = now) else it }) }
-    fun trash(c: Contents, id: String, now: Long) = change(c, id) { it.copy(trashed = now.coerceAtLeast(1)) }
-    fun restore(c: Contents, id: String) = change(c, id) { it.copy(trashed = 0) }
-    fun delete(c: Contents, id: String) = c.copy(items = c.items.filter { it.id != id })
-    fun emptyTrash(c: Contents) = c.copy(items = c.items.filter { !it.inTrash })
+    fun trash(c: Contents, id: String, now: Long) = change(c, id) { it.copy(trashed = now.coerceAtLeast(1), modified = it.stamp(now)) }
+    fun restore(c: Contents, id: String, now: Long) = change(c, id) { it.copy(trashed = 0, modified = it.stamp(now)) }
+    fun delete(c: Contents, id: String, now: Long) = forget(c, now) { it.id == id }
+    fun emptyTrash(c: Contents, now: Long) = forget(c, now) { it.inTrash }
 
     /** Things in the trash longer than 30 days are gone for good. */
-    fun purge(c: Contents, now: Long) = c.copy(items = c.items.filter { !it.inTrash || now - it.trashed < TRASH_DAYS * DAY })
+    fun purge(c: Contents, now: Long) = forget(c, now) { it.inTrash && now - it.trashed >= TRASH_DAYS * DAY }
+
+    /** Removes items for good, leaving a note of each so other phones remove theirs too. */
+    private fun forget(c: Contents, now: Long, gone: (Item) -> Boolean): Contents {
+        val out = c.items.filter(gone)
+        // Noted as after the item's last change, even if that came from a clock running ahead.
+        return c.copy(items = c.items - out.toSet(), deleted = prune(c.deleted + out.associate { it.id to it.stamp(now) }, now))
+    }
+
+    const val FORGET_DAYS = 90
+
+    private fun prune(d: Map<String, Long>, now: Long) = d.filterValues { now - it < FORGET_DAYS * DAY }
 
     fun daysLeft(item: Item, now: Long): Int = (TRASH_DAYS - ((now - item.trashed) / DAY).toInt()).coerceAtLeast(0)
 
@@ -36,19 +63,46 @@ object Vault {
     fun clearGenerated(c: Contents) = c.copy(generated = emptyList())
 
     /**
-     * A backup's contents, merged in: new items are added, and for an item in both,
-     * the one changed last wins. Returns the merged contents and how many items came in.
+     * Another copy's contents (a backup, or the sync file), merged in. For an item in both, the
+     * one changed last wins, but nothing that only adds is lost: passkeys from both are kept,
+     * "last used" is the later one, and a counter code's counter the higher one, so no code
+     * comes round again. Something deleted for good stays deleted unless it was changed after.
+     * With [revive] (restoring a backup), what the backup holds comes back even if it was deleted here.
+     * Returns the merged contents and how many items differ from [mine].
      */
-    fun merge(mine: Contents, theirs: Contents): Pair<Contents, Int> {
-        val byId = mine.items.associateBy { it.id }.toMutableMap()
+    fun merge(mine: Contents, theirs: Contents, now: Long, revive: Boolean = false): Pair<Contents, Int> {
+        val back = if (!revive) emptySet() else theirs.items.flatMap { i -> listOf(i.id) + i.passkeys.map { "key:${it.id}" } }.toSet()
+        val deleted = prune((mine.deleted.keys + theirs.deleted.keys - back).associateWith { maxOf(mine.deleted[it] ?: 0, theirs.deleted[it] ?: 0) }, now)
+        val m = mine.items.associateBy { it.id }
+        val t = theirs.items.associateBy { it.id }
+        val order = (mine.items.map { it.id } + theirs.items.map { it.id }).distinct()
         var taken = 0
-        for (t in theirs.items) {
-            val m = byId[t.id]
-            if (m == null || t.modified > m.modified) { byId[t.id] = t; taken++ }
+        val items = order.mapNotNull { id ->
+            val a = m[id]; val b = t[id]
+            val won = when {
+                a == null -> b!!
+                b == null -> a
+                else -> join(a, b, deleted)
+            }
+            if ((deleted[id] ?: -1) >= won.modified) null.also { if (a != null) taken++ }
+            else won.also { if (it != a) taken++ }
         }
-        val order = mine.items.map { it.id } + theirs.items.map { it.id }.filter { it !in mine.items.map(Item::id).toSet() }
-        val gen = (mine.generated + theirs.generated).distinctBy { it.password }.sortedByDescending { it.at }.take(MAX_GENERATED)
-        return Contents(order.distinct().mapNotNull(byId::get), gen) to taken
+        val gen = (mine.generated + theirs.generated).sortedByDescending { it.at }.distinctBy { it.password }.take(MAX_GENERATED)
+        // The vouch for the slots is chosen with the slots themselves (see Sync); keep mine here.
+        return Contents(items, gen, deleted, mine.vouch) to taken
+    }
+
+    /** One item from two copies: the later change, with both copies' passkeys, use and counter. */
+    private fun join(a: Item, b: Item, deleted: Map<String, Long>): Item {
+        val base = if (b.modified > a.modified) b else a
+        val keys = (a.passkeys + b.passkeys).groupBy { it.id }
+            .filterKeys { "key:$it" !in deleted }
+            .map { (_, same) -> same.maxBy { it.used }.copy(used = same.maxOf { it.used }) }
+        val otp = base.otp?.let { o ->
+            val other = listOf(a.otp, b.otp).filterNotNull().filter { it.secret == o.secret }
+            o.copy(counter = other.maxOf { it.counter })
+        }
+        return base.copy(used = maxOf(a.used, b.used), passkeys = keys, otp = otp)
     }
 
     /** Items in the list, A to Z by title. */
@@ -64,9 +118,9 @@ object Vault {
     fun codes(c: Contents) = shelf(c).filter { it.otp != null }
 
     /** HOTP: on to the next code. */
-    fun nextCounter(c: Contents, id: String, now: Long) = change(c, id) { i -> i.otp?.let { i.copy(otp = it.copy(counter = it.counter + 1), modified = now) } ?: i }
+    fun nextCounter(c: Contents, id: String, now: Long) = change(c, id) { i -> i.otp?.let { i.copy(otp = it.copy(counter = it.counter + 1), modified = i.stamp(now)) } ?: i }
 
-    fun attach(c: Contents, loginId: String, otp: Otp, now: Long) = change(c, loginId) { it.copy(otp = otp, modified = now) }
+    fun attach(c: Contents, loginId: String, otp: Otp, now: Long) = change(c, loginId) { it.copy(otp = otp, modified = it.stamp(now)) }
 
     /** Whether the vault already holds this code, on a login or on its own. */
     fun has(c: Contents, otp: Otp) = c.items.any { !it.inTrash && it.otp?.sameAs(otp) == true }
@@ -116,13 +170,13 @@ object Vault {
                 val m = matches(live().filter { it.kind == Kind.LOGIN && it.otp == null }, otp)
                 if (m.size == 1) {
                     val id = m[0].id
-                    items = items.map { if (it.id == id) it.copy(otp = otp, modified = now) else it }.toMutableList(); attached++
+                    items = items.map { if (it.id == id) it.copy(otp = otp, modified = it.stamp(now)) else it }.toMutableList(); attached++
                 } else { items += i.copy(id = Item.newId(), created = now, modified = now); added++ }
                 continue
             }
             val same = live().firstOrNull { it.kind == i.kind && sameEntry(it, i) }
             if (same != null) {
-                if (otp != null && same.otp == null) { items = items.map { if (it.id == same.id) it.copy(otp = otp, modified = now) else it }.toMutableList(); attached++ }
+                if (otp != null && same.otp == null) { items = items.map { if (it.id == same.id) it.copy(otp = otp, modified = it.stamp(now)) else it }.toMutableList(); attached++ }
                 else skipped++
                 continue
             }

@@ -35,13 +35,13 @@ class VaultTest {
         assertEquals(30, Vault.daysLeft(c.items.first(), t))
         assertEquals(2, Vault.purge(c, t + 29 * day).items.size)
         assertEquals(listOf("b"), Vault.purge(c, t + 30 * day).items.map { it.id })
-        assertEquals(2, Vault.shelf(Vault.restore(c, "a")).size)
+        assertEquals(2, Vault.shelf(Vault.restore(c, "a", t)).size)
     }
 
     @Test fun mergeAddsNewAndKeepsTheLatest() {
         val mine = Contents(listOf(login("a", "A", modified = 5), login("b", "B", modified = 5)))
         val theirs = Contents(listOf(login("a", "A old", modified = 1), login("b", "B new", modified = 9), login("c", "C")))
-        val (m, n) = Vault.merge(mine, theirs)
+        val (m, n) = Vault.merge(mine, theirs, 10)
         assertEquals(listOf("A", "B new", "C"), m.items.map { it.title })
         assertEquals(2, n)
     }
