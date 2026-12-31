@@ -170,7 +170,11 @@ class Model(
         note = "New master password set"
     }
 
+    /** When you last proved it's you: an unlock, a fingerprint, or the master password. For passkeys. */
+    var verifiedAt = 0L
+
     private fun opened(f: VaultFile, k: ByteArray) {
+        verifiedAt = System.currentTimeMillis()
         val c = try { f.read(k) } catch (e: Exception) { error = "The vault couldn't be read"; k.wipe(); return }
         key = k
         val purged = Vault.purge(c, now())
@@ -180,6 +184,7 @@ class Model(
         error = null
         unlocks++
         pendingLink?.let { pendingLink = null; link(it) }
+        pendingWhere?.let { pendingWhere = null; go(it) }
     }
 
     fun lock() {
@@ -375,6 +380,15 @@ class Model(
         val f = file ?: return@work
         try { withContext(Dispatchers.Default) { f.unlock(VaultFile.PASSWORD, password.toByteArray()) }.wipe() } catch (e: WrongKey) { error = "That's not the master password"; return@work }
         codesOpen = true
+        verifiedAt = System.currentTimeMillis()
+    }
+
+    /** The master password again, with the vault open: [ok] runs if it's right. */
+    fun checkPassword(password: String, ok: () -> Unit) = work {
+        val f = file ?: return@work
+        try { withContext(Dispatchers.Default) { f.unlock(VaultFile.PASSWORD, password.toByteArray()) }.wipe() } catch (e: WrongKey) { error = "That's not the master password"; return@work }
+        verifiedAt = System.currentTimeMillis()
+        ok()
     }
 
     var newCode by mutableStateOf<NewCode?>(null)
@@ -383,6 +397,16 @@ class Model(
     var scanning by mutableStateOf<ScanFor?>(null)
     /** A code scanned for the login being edited, for the editor to pick up. */
     var editorCode by mutableStateOf<Otp?>(null)
+    /** Where a shortcut or the tile asked to go, kept until the vault opens. */
+    private var pendingWhere: String? = null
+
+    /** Opens a tab from outside the app: "codes" or "generator". */
+    fun go(where: String) {
+        if (state != State.OPEN) { pendingWhere = where; return }
+        openId = null; editing = null; page = null
+        tab = when (where) { "codes" -> Tab.CODES; "generator" -> Tab.GENERATOR; else -> Tab.VAULT }
+    }
+
     /** A link that came in while the vault was locked. */
     private var pendingLink: String? = null
 
@@ -431,6 +455,41 @@ class Model(
 
     /** HOTP: the next code, which the site will expect after this one. */
     fun nextCode(i: Item) = save(Vault.nextCounter(contents, i.id, now()))
+
+    // ---------- Autofill ----------
+
+    /** A login picked for a form, kept so this app or site finds it next time. */
+    fun rememberFill(i: Item, w: com.ohansoftwares.ohanpass.core.Fill.Where): Item {
+        val r = com.ohansoftwares.ohanpass.core.Fill.remember(i, w)
+        val now = now()
+        save(Vault.used(if (r != i) Vault.update(contents, r, now) else contents, i.id, now))
+        return r
+    }
+
+    /** A sign-in another app sent: a new login, or a new password for one that's here. */
+    fun saveFill(i: Item) {
+        val now = now()
+        if (i.id.isEmpty()) save(Vault.add(contents, i.copy(id = Item.newId()), now)) else save(Vault.update(contents, i, now))
+    }
+
+    // ---------- Passkeys ----------
+
+    /** A new passkey, on [home] (a login for the site and account) or on a new login. */
+    fun addPasskey(p: com.ohansoftwares.ohanpass.core.Passkey, home: Item?) {
+        val now = now()
+        if (home != null) {
+            val current = contents.items.firstOrNull { it.id == home.id } ?: home
+            save(Vault.update(contents, current.copy(passkeys = current.passkeys + p), now))
+        } else {
+            val title = p.rpName.ifBlank { p.rpId.removePrefix("www.") }
+            save(Vault.add(contents, Item(Item.newId(), Kind.LOGIN, title, username = p.userName, urls = listOf("https://${p.rpId}"), passkeys = listOf(p), created = now, modified = now), now))
+        }
+    }
+
+    /** A passkey was used to sign in. */
+    fun usedPasskey(itemId: String, id: String) {
+        save(Vault.usedKey(contents, itemId, id, now()))
+    }
 
     // ---------- Importing from other apps ----------
 

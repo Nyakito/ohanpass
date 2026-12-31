@@ -103,6 +103,21 @@ fun Editor(model: Model, start: Item, onScan: () -> Unit) {
                         Add("Add a website") { d = d.copy(urls = urls + "") }
                         Label("2FA code (optional)")
                         CodeFields(key, opts, hidden, onScan, showAccount = false, onKey = { k -> fromLink(k)?.let { opts = it; key = it.secret } ?: run { key = k } }) { opts = it }
+                        if (d.passkeys.isNotEmpty()) {
+                            Label("Passkeys")
+                            d.passkeys.forEach { p ->
+                                Row(Modifier.fillMaxWidth().card(20.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.KEY, size = 20.dp, color = Grey)
+                                    Spacer(Modifier.width(14.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Say(p.userName.ifEmpty { p.displayName.ifEmpty { "Passkey" } }, size = 15.sp, lines = 1)
+                                        Say(p.rpId, size = 13.sp, color = Grey, lines = 1)
+                                    }
+                                    RoundButton(Icons.CLOSE, "Remove passkey", size = 36.dp, tint = Raised) { d = d.copy(passkeys = d.passkeys - p) }
+                                }
+                            }
+                            Say("Removing one here doesn't take it off your account on the site.", Modifier.padding(start = 10.dp), size = 13.sp, color = Grey)
+                        }
                     }
                     Kind.CODE -> {
                         Label("Code")

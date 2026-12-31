@@ -25,10 +25,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.ohansoftwares.ohanpass.AppName
 import com.ohansoftwares.ohanpass.Bio
+import com.ohansoftwares.ohanpass.R
 import com.ohansoftwares.ohanpass.BuildConfig
 import com.ohansoftwares.ohanpass.Model
 import com.ohansoftwares.ohanpass.core.Generator
+import com.ohansoftwares.ohanpass.core.Health
+import com.ohansoftwares.ohanpass.core.host
 import com.ohansoftwares.ohanpass.core.Recipe
 import com.ohansoftwares.ohanpass.core.Strength
 import com.ohansoftwares.ohanpass.core.Vault
@@ -119,66 +136,155 @@ private fun Switch(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 // ---------- Settings ----------
+// Laid out like N files, as in the other Ohan apps: captioned groups of icon rows, and an About
+// card. Switches are white, red stays for live things, and the app's name is picked here.
 
 val LOCK_TIMES = listOf(0 to "Right away", 60 to "After 1 minute", 300 to "After 5 minutes", 900 to "After 15 minutes", 3600 to "After 1 hour")
 val CLIP_TIMES = listOf(30 to "After 30 seconds", 60 to "After 1 minute", 120 to "After 2 minutes", 0 to "Never")
+
+private const val CHEVRON = "M9.500 6l6 6-6 6"
+private const val SOURCE = "M8.500 7 3.500 12l5 5M15.500 7l5 5-5 5"
+private const val NAME = "M4 18.500 8.500 5.500h1L14 18.500M5.700 14h6.600M16 9.500h4.500M16 14h4.500M16 18.500h4.500"
+private const val SHIELD_OK = "M12 3.500 5 6v5.500c0 4.500 3 7.800 7 9 4-1.200 7-4.500 7-9V6zM9 12l2 2 4-4"
+private const val SCREEN = "M7 3.500h10v17H7zM11 17.500h2"
+private const val PULSE = "M3.500 12h4l2-5 4 10 2-5h5"
+
+/** A caption and a card of rows; put a [Rule] between rows. */
+@Composable
+fun SettingsGroup(caption: String, content: @Composable ColumnScope.() -> Unit) {
+    Spacer(Modifier.height(20.dp))
+    Caption(caption, Modifier.padding(start = 6.dp, bottom = 9.dp))
+    Column(Modifier.fillMaxWidth().card(24.dp), content = content)
+}
+
+/** One row: a line icon, a title, a grey line under it, and a chevron or a control. */
+@Composable
+fun Setting(
+    icon: String, title: String, detail: String? = null, enabled: Boolean = true, onClick: (() -> Unit)? = null,
+    end: @Composable RowScope.() -> Unit = { if (onClick != null) Icon(CHEVRON, size = 18.dp, color = Faint) },
+) {
+    Row(
+        Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f)
+            .then(if (onClick != null) Modifier.press(title, enabled = enabled, sink = 0.98f, onClick = onClick) else Modifier)
+            .padding(horizontal = 18.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, size = 20.dp, color = Grey)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Say(title, size = 16.sp)
+            if (detail != null) Say(detail, size = 13.sp, color = Grey)
+        }
+        Spacer(Modifier.width(12.dp))
+        end()
+    }
+}
+
+/** A row with a switch; the whole row flips it. */
+@Composable
+fun SettingSwitch(icon: String, title: String, detail: String?, on: Boolean, onChange: (Boolean) -> Unit) =
+    Setting(icon, title, detail, onClick = { onChange(!on) }) { Toggle(on, onChange = onChange) }
 
 @Composable
 fun SettingsPage(
     model: Model, activity: Activity,
     onAutoLock: () -> Unit, onClip: () -> Unit, onChangePassword: () -> Unit, onNewKit: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit,
+    top: @Composable ColumnScope.() -> Unit = {},
 ) {
     val p = model.prefs
+    val context = LocalContext.current
     var screenOff by remember { mutableStateOf(p.lockOnScreenOff) }
+    var name by remember { mutableStateOf(AppName.current(context)) }
+    var naming by remember { mutableStateOf(false) }
     val trash = model.contents.items.count { it.inTrash }
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 40.dp)) {
-        Header("Settings", onBack = { model.page = null })
-        Spacer(Modifier.height(8.dp))
-        Group("Unlocking") {
-            if (Bio.available(activity) || model.bioOn) {
-                Entry("Unlock with fingerprint", if (model.bioOn) "On" else "Off", onClick = { if (model.bioOn) model.bioTurnOff() else turnOnFingerprint(model, activity) }) {
-                    Toggle(model.bioOn) { if (it) turnOnFingerprint(model, activity) else model.bioTurnOff() }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Header("Settings", onBack = { model.page = null })
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 40.dp)) {
+                top()
+                SettingsGroup("General") {
+                    Setting(NAME, "App name", name.label, onClick = { naming = true })
                 }
-                Rule()
+                SettingsGroup("Unlocking") {
+                    if (Bio.available(activity) || model.bioOn) {
+                        SettingSwitch(Icons.FINGER, "Unlock with fingerprint", if (model.bioOn) "The master password every two weeks" else "Off", model.bioOn) {
+                            if (it) turnOnFingerprint(model, activity) else model.bioTurnOff()
+                        }
+                        Rule()
+                    }
+                    Setting(Icons.TIMER, "Lock", LOCK_TIMES.firstOrNull { it.first == p.autoLock }?.second, onClick = onAutoLock)
+                    Rule()
+                    SettingSwitch(SCREEN, "Lock when the screen turns off", null, screenOff) { screenOff = it; p.lockOnScreenOff = it }
+                }
+                SettingsGroup("2FA codes") {
+                    SettingSwitch(Icons.DIAL, "Codes need their own unlock", "A fingerprint or the master password before they show", model.codesLock) { model.lockCodes(it) }
+                    Rule()
+                    Setting(Icons.DOWNLOAD, "Import from another app", "Google Authenticator, Aegis, 2FAS, Bitwarden, Chrome, 1Password, Proton Pass", onClick = { model.page = "import" })
+                }
+                SettingsGroup("Vault") {
+                    Setting(PULSE, "Password health", "Weak, reused and old passwords", onClick = { model.page = "health" })
+                    Rule()
+                    Setting(Icons.COPY, "Clear copied passwords", CLIP_TIMES.firstOrNull { it.first == p.clipSeconds }?.second, onClick = onClip)
+                    Rule()
+                    Setting(Icons.TRASH, "Trash", if (trash == 0) "Empty" else "$trash item${if (trash == 1) "" else "s"} · emptied after ${Vault.TRASH_DAYS} days", onClick = { model.page = "trash" })
+                }
+                SettingsGroup("Backup") {
+                    Setting(Icons.DOWNLOAD, "Back up the vault", "One sealed .ohanpass file", onClick = onBackup)
+                    Rule()
+                    Setting(Icons.UPLOAD, "Restore from a backup", "Adds what's missing; keeps the newest of each", onClick = onRestore)
+                }
+                SettingsGroup("Master password") {
+                    Setting(Icons.KEY, "Change master password", null, onClick = onChangePassword)
+                    Rule()
+                    Setting(Icons.PRINT, "Make a new Emergency Kit", "The old kit's words stop working", onClick = onNewKit)
+                }
+                About(model)
             }
-            Entry("Lock", LOCK_TIMES.firstOrNull { it.first == p.autoLock }?.second ?: "", onClick = onAutoLock) { Icon(Icons.ARROW_RIGHT, size = 18.dp, color = Grey) }
-            Rule()
-            Entry("Lock when the screen turns off", null, onClick = { screenOff = !screenOff; p.lockOnScreenOff = screenOff }) {
-                Toggle(screenOff) { screenOff = it; p.lockOnScreenOff = it }
+        }
+        Panel(naming, onClose = { naming = false }, title = "App name") {
+            Say("The name under the icon on your home screen. It changes when you leave the app, and your launcher may move the icon.", size = 14.sp, color = Grey)
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.fillMaxWidth().card(24.dp, Raised)) {
+                AppName.all.forEachIndexed { i, n ->
+                    if (i > 0) Rule()
+                    Entry(n.label, onClick = { AppName.choose(context, n); name = n; naming = false; model.note = "${n.label.trim()} when you leave the app" }) {
+                        if (n === name) Icon(Icons.CHECK, size = 20.dp)
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(20.dp))
-        Group("Copying") {
-            Entry("Clear copied passwords", CLIP_TIMES.firstOrNull { it.first == p.clipSeconds }?.second ?: "", onClick = onClip) { Icon(Icons.ARROW_RIGHT, size = 18.dp, color = Grey) }
-        }
-        Spacer(Modifier.height(20.dp))
-        Group("2FA codes") {
-            Entry("Codes need their own unlock", "A fingerprint or the master password before they show", onClick = { model.lockCodes(!model.codesLock) }) {
-                Toggle(model.codesLock) { model.lockCodes(it) }
+    }
+}
+
+/** The About card, then where the code lives and what the app keeps to itself. */
+@Composable
+private fun About(model: Model) {
+    val context = LocalContext.current
+    val repo = "https://github.com/Nyakito/ohanpass"
+    fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { model.note = "No browser to open it" }
+    SettingsGroup("About") {
+        Column(Modifier.fillMaxWidth().padding(vertical = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(68.dp).clip(RoundedCornerShape(22.dp)).background(Black), contentAlignment = Alignment.Center) {
+                Image(painterResource(R.drawable.icon_front), null, Modifier.size(96.dp))
             }
+            Spacer(Modifier.height(16.dp))
+            DotText("OhanPass", size = 26.sp)
+            Spacer(Modifier.height(4.dp))
+            Say("Version ${BuildConfig.VERSION_NAME}", size = 13.sp, color = Grey)
+            Spacer(Modifier.height(18.dp))
             Rule()
-            Entry("Import from another app", "Google Authenticator, Aegis, 2FAS, Bitwarden, Chrome, 1Password, Proton Pass", onClick = { model.page = "import" }) { Icon(Icons.ARROW_RIGHT, size = 18.dp, color = Grey) }
+            Spacer(Modifier.height(16.dp))
+            Say("Made by", size = 12.sp, color = Grey)
+            Say("Ohan Softwares", size = 15.sp, weight = 500)
         }
-        Spacer(Modifier.height(20.dp))
-        Group("Master password") {
-            Entry("Change master password", null, onClick = onChangePassword) { Icon(Icons.ARROW_RIGHT, size = 18.dp, color = Grey) }
-            Rule()
-            Entry("Make a new Emergency Kit", "The old kit's words stop working", onClick = onNewKit) { Icon(Icons.ARROW_RIGHT, size = 18.dp, color = Grey) }
-        }
-        Spacer(Modifier.height(20.dp))
-        Group("Backup") {
-            Entry("Back up the vault", "One sealed .ohanpass file", onClick = onBackup) { Icon(Icons.DOWNLOAD, size = 20.dp, color = Grey) }
-            Rule()
-            Entry("Restore from a backup", "Adds what's missing; keeps the newest of each", onClick = onRestore) { Icon(Icons.UPLOAD, size = 20.dp, color = Grey) }
-        }
-        Spacer(Modifier.height(20.dp))
-        Group(null) {
-            Entry("Trash", if (trash == 0) "Empty" else "$trash item${if (trash == 1) "" else "s"} · emptied after ${Vault.TRASH_DAYS} days", onClick = { model.page = "trash" }) { Icon(Icons.TRASH, size = 20.dp, color = Grey) }
-        }
-        Spacer(Modifier.height(28.dp))
-        DotText("OhanPass ${BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth(), size = 16.sp, color = Faint, align = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        Say("Sealed with AES-256-GCM. The key comes from your master password through Argon2id. The vault stays on this phone unless you save a backup.", Modifier.fillMaxWidth().padding(horizontal = 36.dp), size = 13.sp, color = Faint, align = TextAlign.Center)
+    }
+    Spacer(Modifier.height(10.dp))
+    Column(Modifier.fillMaxWidth().card(24.dp)) {
+        Setting(SHIELD_OK, "Privacy", "Sealed with AES-256-GCM under a key from your master password (Argon2id). It stays on this phone unless you save a backup. No ads, no tracking.")
+        Rule()
+        Setting(SOURCE, "Source code", "Free and open, GPL-3.0", onClick = { open(repo) })
+        Rule()
+        Setting(Icons.MESSAGE, "Report a problem", "Opens the issues page", onClick = { open("$repo/issues") })
     }
 }
 
@@ -212,5 +318,62 @@ fun TrashPage(model: Model, onEmpty: () -> Unit) {
         }
         Spacer(Modifier.height(20.dp))
         Pill("Empty the trash", Modifier.fillMaxWidth().padding(horizontal = 16.dp), danger = true, onClick = onEmpty)
+    }
+}
+
+// ---------- Password health ----------
+
+@Composable
+fun HealthPage(model: Model) {
+    val contents = model.contents
+    val report by androidx.compose.runtime.produceState<Health.Report?>(null, contents) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Health.check(contents, System.currentTimeMillis()) }
+    }
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 40.dp)) {
+        Header("Health", onBack = { model.page = "settings" })
+        val r = report ?: run { Say("Checking…", Modifier.padding(24.dp), color = Grey); return@Column }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card(30.dp).padding(22.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                DotText("${r.score}", size = 56.sp, color = if (r.score < 50) Red else White)
+                Say("  / 100", Modifier.padding(bottom = 8.dp), color = Grey)
+            }
+            Spacer(Modifier.height(12.dp))
+            StrengthDots(r.score.toDouble())
+            Spacer(Modifier.height(12.dp))
+            Say(
+                when {
+                    r.checked == 0 -> "No logins with passwords yet."
+                    r.flagged.isEmpty() -> "All ${r.checked} logins look good."
+                    else -> "${r.flagged.size} of ${r.checked} logins could be safer."
+                }, size = 15.sp,
+            )
+            Say("Worked out on this phone. Nothing is sent anywhere.", size = 13.sp, color = Grey)
+        }
+        @Composable
+        fun list(caption: String, why: String, items: List<com.ohansoftwares.ohanpass.core.Item>, detail: (com.ohansoftwares.ohanpass.core.Item) -> String) {
+            if (items.isEmpty()) return
+            Spacer(Modifier.height(22.dp))
+            Caption("$caption · ${items.size}", Modifier.padding(start = 24.dp, bottom = 4.dp))
+            Say(why, Modifier.padding(horizontal = 24.dp).padding(bottom = 10.dp), size = 13.sp, color = Grey)
+            Group(null) {
+                items.forEachIndexed { n, i ->
+                    if (n > 0) Rule()
+                    Row(Modifier.fillMaxWidth().press(sink = 0.98f) { model.openId = i.id }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Tile(i.title, i.kind, size = 38.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Say(i.title, weight = 500, lines = 1)
+                            Say(detail(i), size = 13.sp, color = Grey, lines = 1)
+                        }
+                        Icon(Icons.ARROW_RIGHT, size = 18.dp, color = Faint)
+                    }
+                }
+            }
+        }
+        list("Weak", "Easy to guess. Make a new one with the generator.", r.weak) { Strength.check(it.password).label }
+        val reusedBy = r.reused.flatMap { g -> g.map { it to g.size } }.toMap()
+        list("Reused", "One leak opens all of these. Give each its own.", r.reused.flatten()) { "Same password on ${(reusedBy[it] ?: 1) - 1} other login${if ((reusedBy[it] ?: 1) == 2) "" else "s"}" }
+        list("Old", "Not changed for over a year.", r.old) { "Since ${date(Health.since(it))}" }
+        list("No 2FA code", "These sites offer sign-in codes. Turn 2FA on there, then add the code here.", r.noCode) { it.urls.firstOrNull()?.let(::host).orEmpty() }
     }
 }

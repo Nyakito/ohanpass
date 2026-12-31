@@ -92,6 +92,21 @@ fun App(model: Model, activity: Activity) {
     val scope = rememberCoroutineScope()
 
     fun saved(where: String) { model.note = "Saved to $where" }
+    var filling by remember { mutableStateOf(isAutofill(context)) }
+    // Checked again each time OhanPass comes back, as the service can be changed in the phone's settings.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { filling = isAutofill(context); onPauseOrDispose {} }
+    val setAutofill = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        model.away = false
+        filling = isAutofill(context)
+        if (filling) model.note = "OhanPass fills your sign-ins now"
+    }
+    val onSetAutofill = {
+        model.away = true
+        runCatching {
+            setAutofill.launch(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).setData(Uri.parse("package:${context.packageName}")))
+        }.onFailure { model.away = false; model.note = "Pick OhanPass in the phone's autofill settings" }
+        Unit
+    }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
         model.away = false
         val b = pendingBytes; pendingBytes = null
@@ -195,7 +210,7 @@ fun App(model: Model, activity: Activity) {
                 "new" -> NewPassword(model)
                 else -> Vault(model, activity, onNew = { adding = true }, onAddCode = { addingCode = true }, onPickExport = ::pickExport, onScanTransfer = { scan(ScanFor.CODE) }, onScanForEditor = { scan(ScanFor.EDITOR) }, onTrash = { trashing = true }, onQr = { qr = true }, onHistory = { history = true },
                     onAutoLock = { autoLock = true }, onClip = { clipTime = true }, onChange = { changing = true }, onNewKit = { newKitAsk = true },
-                    onBackup = ::backup, onRestore = ::restore, onEmpty = { emptying = true })
+                    onBackup = ::backup, onRestore = ::restore, onEmpty = { emptying = true }, filling = filling, onSetAutofill = onSetAutofill)
             }
         }
 
@@ -308,6 +323,7 @@ fun App(model: Model, activity: Activity) {
 private fun Vault(
     model: Model, activity: Activity, onNew: () -> Unit, onAddCode: () -> Unit, onPickExport: () -> Unit, onScanTransfer: () -> Unit, onScanForEditor: () -> Unit, onTrash: () -> Unit, onQr: () -> Unit, onHistory: () -> Unit,
     onAutoLock: () -> Unit, onClip: () -> Unit, onChange: () -> Unit, onNewKit: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onEmpty: () -> Unit,
+    filling: Boolean, onSetAutofill: () -> Unit,
 ) {
     val screen: Screen = when {
         model.editing != null -> Edit(model.editing!!.id)
@@ -316,7 +332,7 @@ private fun Vault(
         else -> Home
     }
     if (screen is Open) BackHandler { model.openId = null }
-    if (screen is Page) BackHandler { model.page = if (model.page == "trash" || model.page == "import" && model.tab != Tab.CODES) "settings" else null }
+    if (screen is Page) BackHandler { model.page = if (model.page == "trash" || model.page == "health" || model.page == "import" && model.tab != Tab.CODES) "settings" else null }
     if (screen is Home && model.tab != Tab.VAULT) BackHandler { model.tab = Tab.VAULT }
     AnimatedContent(
         screen, label = "page",
@@ -336,7 +352,10 @@ private fun Vault(
             is Page -> when (s.name) {
                 "trash" -> TrashPage(model, onEmpty)
                 "import" -> ImportPage(model, onPick = onPickExport, onScan = onScanTransfer)
-                else -> SettingsPage(model, activity, onAutoLock, onClip, onChange, onNewKit, onBackup, onRestore)
+                "health" -> HealthPage(model)
+                else -> SettingsPage(model, activity, onAutoLock, onClip, onChange, onNewKit, onBackup, onRestore) {
+                    if (!filling) AutofillCard(onSetAutofill)
+                }
             }
             Home -> Box(Modifier.fillMaxSize()) {
                 AnimatedContent(model.tab, label = "tab", transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }) { t ->
@@ -353,7 +372,7 @@ private fun Vault(
     }
 }
 
-private fun depth(s: Screen) = when (s) { Home -> 0; is Page -> if (s.name == "trash" || s.name == "import") 2 else 1; is Open -> 1; is Edit -> 2 }
+private fun depth(s: Screen) = when (s) { Home -> 0; is Page -> if (s.name == "trash" || s.name == "import" || s.name == "health") 2 else 1; is Open -> 1; is Edit -> 2 }
 
 @Composable
 private fun ChangePassword(model: Model, done: () -> Unit) {

@@ -201,11 +201,27 @@ fun ItemPage(model: Model, i: Item, activity: android.app.Activity, onEdit: () -
             Group(if (i.urls.size > 1) "Websites" else "Website") {
                 i.urls.forEachIndexed { n, u ->
                     if (n > 0) Rule()
+                    val app = u.trim().removePrefix("androidapp://").takeIf { it != u.trim() }
+                    if (app != null) {
+                        // A login remembered for an app by autofill: its name, not a link to open.
+                        val name = remember(app) { runCatching { context.packageManager.run { getApplicationLabel(getApplicationInfo(app, 0)).toString() } }.getOrDefault(app) }
+                        FieldRow("App", name, onCopy = copy("App", app, secret = false))
+                        return@forEachIndexed
+                    }
                     FieldRow(if (host(u) == u.trim().lowercase()) "Address" else host(u).ifEmpty { "Address" }, u, onCopy = copy("Website", u, secret = false)) {
                         RoundButton(Icons.GLOBE, "Open ${host(u)}", size = 40.dp, tint = Card) {
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(openable(u)))) }.onFailure { model.note = "No browser to open it" }
                         }
                     }
+                }
+            }
+        }
+        if (i.kind == Kind.LOGIN && i.passkeys.isNotEmpty()) {
+            Spacer(Modifier.height(20.dp))
+            Group(if (i.passkeys.size > 1) "Passkeys" else "Passkey") {
+                i.passkeys.forEachIndexed { n, p ->
+                    if (n > 0) Rule()
+                    FieldRow(p.rpId, p.userName.ifEmpty { p.displayName.ifEmpty { "Passkey" } })
                 }
             }
         }

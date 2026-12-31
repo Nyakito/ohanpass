@@ -17,6 +17,9 @@ object Vault {
 
     fun favourite(c: Contents, id: String, on: Boolean) = change(c, id) { it.copy(favourite = on) }
     fun used(c: Contents, id: String, now: Long) = change(c, id) { it.copy(used = now) }
+    /** Marks one of a login's passkeys used, without counting as an edit. */
+    fun usedKey(c: Contents, id: String, key: String, now: Long) =
+        change(c, id) { i -> i.copy(used = now, passkeys = i.passkeys.map { if (it.id == key) it.copy(used = now) else it }) }
     fun trash(c: Contents, id: String, now: Long) = change(c, id) { it.copy(trashed = now.coerceAtLeast(1)) }
     fun restore(c: Contents, id: String) = change(c, id) { it.copy(trashed = 0) }
     fun delete(c: Contents, id: String) = c.copy(items = c.items.filter { it.id != id })

@@ -27,6 +27,7 @@ class PassApp : Application() {
         super.onCreate()
         // The strength meter's word lists load once, off the main thread, before they're needed.
         scope.launch(Dispatchers.Default) { com.ohansoftwares.ohanpass.core.Strength.check("warm up") }
+        scope.launch(Dispatchers.Default) { Outside.shortcuts(this@PassApp) }
         // Turning the screen off locks the vault (Settings can change this).
         registerReceiver(object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) { model?.screenOff() }

@@ -46,6 +46,8 @@ data class Item(
     val trashed: Long = 0,
     val history: List<OldPassword> = emptyList(),
     val otp: Otp? = null,
+    /** A login's passkeys: sign-ins with a key that never leaves the vault, instead of a password. */
+    val passkeys: List<Passkey> = emptyList(),
 ) {
     val inTrash get() = trashed > 0
 

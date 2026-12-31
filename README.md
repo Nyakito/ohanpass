@@ -23,7 +23,7 @@
 
 <sub>Screenshots use a made-up vault. The real app blocks screenshots on every screen.</sub>
 
-**Status: Phases 1 (the vault) and 2 (the codes) are built.** Phase 3 is planned below.
+**Status: Phases 1 (the vault), 2 (the codes) and 3 (fill everywhere) are built.**
 
 ## The idea
 
@@ -56,6 +56,8 @@ Inspired by the best: 1Password's login-plus-code, Apple Passwords' calm list, P
 - **Backups.** Android's cloud backup and phone-to-phone transfer are off for the vault. You back up by saving the sealed `.ohanpass` file, which opens with the same master password or Emergency Kit. It goes wherever your file picker (or Opick) puts it, or to Downloads on phones without one.
 - **2FA codes.** Their setup keys are sealed in the same vault as the passwords, never anywhere else. **Codes need their own unlock** (Settings) adds a fingerprint or master-password check before codes show, even with the vault open. It's an extra check, not a second lock on the file.
 - **Imports.** Export files and transfer codes are read on the phone. Exports with a password (Aegis, 2FAS) are opened with it there, and the password isn't kept.
+- **Autofill.** While the vault is locked, autofill only offers "Unlock OhanPass": it can't see what's inside. Logins are offered to a website only when the request comes from a browser on Google's list of trusted browsers and the installed app's signing certificate matches that list. An app that just claims a site gets nothing. An app is offered only the logins you've picked for it once; look-alike names never match. The list ships inside the app, so nothing is looked up online.
+- **Passkeys.** Each passkey is a P-256 key made on the phone and sealed in the vault with your passwords; sites only get the public half. OhanPass makes or uses one only after you've shown it's you in the last 30 seconds: an unlock, a fingerprint, or the master password. A browser's page must belong to the site it asks for. Apps aren't checked against the site's own list of apps (that would need the internet). Instead, what an app gets signed always names that app, so the site can see which app signed in.
 
 ## How to use it
 
@@ -72,6 +74,11 @@ Inspired by the best: 1Password's login-plus-code, Apple Passwords' calm list, P
 - **Forgot the master password?** On the lock screen, tap **Forgot it?** and type the 12 kit words; then choose a new one.
 - **Back up** from Settings. On a new phone, choose **Restore a backup** on the first screen: the backup becomes your vault, with its own master password. On a phone that already has a vault, restoring adds what's missing and keeps the newest copy of each item.
 - **Wi-Fi:** on a network's page, **Share as QR code** shows a code any phone camera can join.
+- **Autofill:** tap **Set as autofill** at the top of Settings and pick OhanPass. In a sign-in form, your logins show above the keyboard (or under the field). **Search OhanPass** picks any login, and OhanPass offers it in that app or site from then on. In a code field, the login's 2FA code is offered too. After you sign in with a new password, Android asks whether to save it to OhanPass. In Chrome, also turn on **Settings › Autofill services › Autofill using another service**.
+- **Passkeys** (Android 14 and newer): when a site offers to make a passkey, choose OhanPass. It goes on your login for that site, or on a new one. Signing in on that site then takes a check that it's you (your fingerprint if fingerprint unlock is on, otherwise the master password) instead of typing a password. Right after you unlock OhanPass, the unlock counts as that check.
+- **Password health** (Settings) scores your logins and lists the weak, reused and old passwords, and the logins for sites that offer 2FA when you haven't added a code. It's all worked out on the phone.
+- **Shortcuts:** hold the app icon for **Codes** or **Generator**, or add the **Codes** tile to Quick Settings.
+- **App name** (Settings) puts OhanPass, Passwords, Vault or Keys under the icon. It changes when you leave the app.
 
 ## Roadmap
 
@@ -102,12 +109,12 @@ Each phase ships as its own release, and each item is ticked off as it lands.
 
 ### Phase 3: fill everywhere
 
-- [ ] Android autofill in apps and browsers, with suggestions inline in the keyboard. It offers to save new logins and fills the 2FA code after the password. On HyperOS, Settings shows a "Set as autofill" card when OhanPass isn't the autofill service.
-- [ ] Passkeys, on Android 14 and newer: OhanPass makes them and signs in with them.
-- [ ] Password health, worked out on the phone: weak, reused, old, and logins without a 2FA code.
-- [ ] A Quick Settings tile and icon shortcuts that open straight to Codes or the Generator.
-- [ ] Settings page modelled on the N files app, like the other Ohan apps, with renaming by preset names (OhanPass, Passwords, Vault, Keys).
-- [ ] Faster start-up from a baseline profile.
+- [x] Android autofill in apps and browsers, with suggestions inline in the keyboard. It offers to save new logins and fills the 2FA code after the password. Settings shows a "Set as autofill" card when OhanPass isn't the autofill service.
+- [x] Passkeys, on Android 14 and newer: OhanPass makes them and signs in with them.
+- [x] Password health, worked out on the phone: weak, reused, old, and logins without a 2FA code.
+- [x] A Quick Settings tile and icon shortcuts that open straight to Codes or the Generator.
+- [x] Settings page modelled on the N files app, like the other Ohan apps, with renaming by preset names (OhanPass, Passwords, Vault, Keys).
+- [x] Faster start-up from a baseline profile.
 
 ## Install
 

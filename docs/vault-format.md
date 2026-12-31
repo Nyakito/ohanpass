@@ -67,7 +67,12 @@ Once opened, `contents` is JSON:
       "otp": {
         "secret": "Base32, upper case, no padding", "type": "TOTP | HOTP | STEAM", "algorithm": "SHA1 | SHA256 | SHA512",
         "digits": 6, "period": 30, "counter": 0, "issuer": "GitHub", "account": "you@mail.com"
-      }
+      },
+      "passkeys": [{
+        "id": "credential ID, base64url", "rpId": "github.com", "rpName": "GitHub",
+        "userId": "the site's user handle, base64url", "userName": "you@mail.com", "displayName": "You",
+        "key": "PKCS#8 P-256 private key, base64url", "created": 0, "used": 0
+      }]
     }
   ],
   "generated": [{ "password": "", "at": 0 }]
@@ -76,11 +81,13 @@ Once opened, `contents` is JSON:
 
 `otp` is a 2FA code's setup, and is left out when there's none. A login carries its site's code in it; a `CODE` item is a code kept on its own. Codes are made as RFC 6238 (TOTP) and RFC 4226 (HOTP) say; Steam codes are TOTP with SHA-1 every 30 s, written as five characters from `23456789BCDFGHJKMNPQRTVWXY`.
 
+`passkeys` are a login's WebAuthn passkeys, and the field is left out when there are none. Each is an ES256 (P-256) key pair. Only the private key is kept; the public key is worked out from it. Sign-ins send a signature count of 0, as synced passkeys do, with the backup-eligible and backed-up flags set.
+
 Times are milliseconds since 1970 (UTC). `trashed` is 0 unless the item is in the trash; items there longer than 30 days are removed when the vault opens.
 
 ## Versions
 
-A reader refuses a file whose `version` is newer than it knows. Within a version, readers ignore fields they don't know, so later releases can add fields without breaking older backups. (OhanPass 0.1, before codes, can't read a vault that holds a `CODE` item: update it first.)
+A reader refuses a file whose `version` is newer than it knows. Within a version, readers ignore fields they don't know, so later releases can add fields without breaking older backups. (OhanPass 0.1, before codes, can't read a vault that holds a `CODE` item: update it first. OhanPass 0.2 and older read a vault with passkeys but drop them the next time they save it, so restore a backup with passkeys only on 0.3 or newer.)
 
 ## Fingerprint unlock
 

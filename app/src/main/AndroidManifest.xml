@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Kept for importing from other apps. Nothing in OhanPass goes online yet:
          the vault is only ever written to this phone or to a backup file you save. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -7,6 +8,14 @@
     <!-- Only to scan 2FA QR codes, and only while the scanner is open. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!-- To show an app's own name on a login autofill kept for it (apps with an icon only). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:name=".PassApp"
@@ -42,7 +51,8 @@
                 <data android:scheme="otpauth-migration" />
             </intent-filter>
         </activity>
-        <!-- The launcher entry. Later versions add other names as more aliases, like the other Ohan apps. -->
+        <!-- The app's name, picked in Settings (AppName.kt): one alias is on at a time.
+             The first keeps the old component name, so icons placed before renaming stay. -->
         <activity-alias
             android:name=".MainActivity"
             android:targetActivity=".HomeActivity"
@@ -54,5 +64,96 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity-alias
+            android:name=".AsPasswords"
+            android:targetActivity=".HomeActivity"
+            android:label="Passwords"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AsVault"
+            android:targetActivity=".HomeActivity"
+            android:label="Vault"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AsKeys"
+            android:targetActivity=".HomeActivity"
+            android:label="Keys"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Autofill: fills sign-ins in other apps and browsers, and offers to save new ones. -->
+        <service
+            android:name=".fill.PassFill"
+            android:exported="true"
+            android:label="OhanPass"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data android:name="android.autofill" android:resource="@xml/autofill_service" />
+        </service>
+        <!-- What autofill opens: unlock, pick a login, or save one. -->
+        <activity
+            android:name=".FillActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Ohan"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
+        <!-- Passkeys (Android 14 and newer): makes them and signs in with them, kept in the vault. -->
+        <service
+            android:name=".keys.PassKeys"
+            android:enabled="@bool/passkeys"
+            tools:targetApi="34"
+            android:exported="true"
+            android:icon="@mipmap/icon"
+            android:label="OhanPass"
+            android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.credentials.CredentialProviderService" />
+            </intent-filter>
+            <meta-data android:name="android.credentials.provider" android:resource="@xml/credential_provider" />
+        </service>
+        <!-- What passkeys open: save one, sign in with one, or unlock. -->
+        <activity
+            android:name=".KeyActivity"
+            android:enabled="@bool/passkeys"
+            tools:targetApi="34"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Ohan"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
+        <!-- Quick Settings: a tile that opens the Codes tab. -->
+        <service
+            android:name=".CodesTile"
+            android:exported="true"
+            android:icon="@drawable/tile_codes"
+            android:label="Codes"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

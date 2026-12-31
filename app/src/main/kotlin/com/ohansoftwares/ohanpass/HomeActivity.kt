@@ -39,6 +39,7 @@ class HomeActivity : ComponentActivity() {
      */
     private fun opened(i: Intent?) {
         when (i?.action) {
+            Outside.ACTION -> i.getStringExtra(Outside.WHERE)?.let(model::go)
             Intent.ACTION_VIEW -> {
                 val uri = i.data ?: return
                 if (uri.scheme?.startsWith("otpauth") == true) { if (!model.link(uri.toString())) model.note = "That link isn't a 2FA code" }
@@ -53,5 +54,11 @@ class HomeActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); model.back() }
 
-    override fun onStop() { super.onStop(); if (!isChangingConfigurations) model.left() }
+    override fun onStop() {
+        super.onStop()
+        if (isChangingConfigurations) return
+        model.left()
+        // A new name takes effect once you've left, since switching it closes this screen.
+        if (AppName.apply(this)) Outside.shortcuts(this)
+    }
 }

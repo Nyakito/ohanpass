@@ -372,7 +372,8 @@ fun Field(
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (secret && keyboard == KeyboardType.Text) KeyboardType.Password else keyboard,
                     capitalization = if (words) KeyboardCapitalization.Words else KeyboardCapitalization.None,
-                    autoCorrectEnabled = !secret,
+                    // Web addresses, emails and numbers are typed exactly: autocorrect would split them into words.
+                    autoCorrectEnabled = !secret && keyboard == KeyboardType.Text,
                     imeAction = when { onDone != null -> ImeAction.Done; next -> ImeAction.Next; else -> ImeAction.Default },
                 ),
                 keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),

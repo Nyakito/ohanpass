@@ -16,8 +16,8 @@ android {
         applicationId = "com.ohansoftwares.ohanpass"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
     signingConfigs {
         if (signing.isNotEmpty()) create("own") {
@@ -53,6 +53,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("com.google.zxing:core:3.5.3")
+    // Autofill suggestions in the keyboard's strip (Android 11 and newer).
+    implementation("androidx.autofill:autofill:1.3.0")
+    // Passkeys: OhanPass as a credential provider (Android 14 and newer).
+    implementation("androidx.credentials:credentials:1.6.0")
     // The camera, for scanning 2FA QR codes (as in OhanCam).
     val camera = "1.7.0"
     implementation("androidx.camera:camera-camera2:$camera")

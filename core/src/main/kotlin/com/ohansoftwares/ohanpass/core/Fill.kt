@@ -1,0 +1,51 @@
+package com.ohansoftwares.ohanpass.core
+
+/**
+ * Which logins a sign-in form in another app or a browser should be offered.
+ *
+ * Any app can claim a web domain for its fields, so a web domain counts only when it comes from
+ * a browser whose signing certificate the app has checked ([Where.browser]). An app is matched
+ * only to logins that name it (`androidapp://<package>`), which you set by picking a login for it
+ * once. Names that merely look alike never match.
+ */
+object Fill {
+    const val APP = "androidapp://"
+
+    /**
+     * The site a form belongs to: the web domain from a browser, or the app itself. [browser] is
+     * true only for a browser on the phone's list whose signing certificate matched.
+     */
+    data class Where(val pkg: String, val domain: String?, val browser: Boolean = false) {
+        val web get() = domain != null && browser
+        /** What to show: "github.com", or the app's package. */
+        val label get() = if (web) domain!!.removePrefix("www.") else pkg
+        /** The address a login keeps to be found here again. */
+        val address get() = if (web) "https://${domain!!.removePrefix("www.")}" else "$APP$pkg"
+    }
+
+    fun logins(c: Contents, w: Where): List<Item> {
+        val all = Vault.shelf(c).filter { it.kind == Kind.LOGIN }
+        val found = if (w.web) {
+            val site = Health.site(host(w.domain!!))
+            all.filter { l -> l.urls.any { !it.startsWith(APP) && Health.site(host(it)) == site } }
+        } else all.filter { l -> l.urls.any { it.trim().equals(APP + w.pkg, ignoreCase = true) } }
+        return found.sortedByDescending { it.used }
+    }
+
+    /** Codes for a one-time-code field: the matched logins' codes. */
+    fun codes(c: Contents, w: Where): List<Item> = logins(c, w).filter { it.otp != null }
+
+    /** A login that lets this form find it next time. */
+    fun remember(i: Item, w: Where): Item = if (i.urls.any { it.equals(w.address, true) || (w.web && Health.site(host(it)) == Health.site(host(w.domain!!))) }) i else i.copy(urls = i.urls + w.address)
+
+    /**
+     * What saving a sign-in should do: update the login that has this username here, or make
+     * a new one. Null when the vault already has exactly this.
+     */
+    fun saving(c: Contents, w: Where, username: String, password: String, now: Long): Item? {
+        val same = logins(c, w).firstOrNull { it.username.equals(username, true) || username.isEmpty() && logins(c, w).size == 1 }
+        if (same != null) return if (same.password == password) null else same.copy(password = password)
+        val title = if (w.web) Health.site(w.label).substringBefore('.').replaceFirstChar(Char::uppercase) else w.pkg.split('.').filter { it !in setOf("com", "android", "app", "org", "net", "mobile") }.firstOrNull()?.replaceFirstChar(Char::uppercase) ?: w.pkg
+        return Item("", Kind.LOGIN, title, username = username, password = password, urls = listOf(w.address), created = now, modified = now)
+    }
+}
