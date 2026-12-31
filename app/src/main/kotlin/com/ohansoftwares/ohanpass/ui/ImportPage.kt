@@ -30,6 +30,7 @@ private val SOURCES = listOf(
     Source("Google Authenticator", "Codes", "☰ › Transfer accounts › Export accounts. Scan its QR codes with this phone's camera, from a second phone or a computer screen. Google Authenticator blocks screenshots, so it can't be read on the same phone."),
     Source("Aegis", "Codes", "Settings › Import & export › Export, as an Aegis (.json) file, with or without a password. Then pick the file here."),
     Source("2FAS", "Codes", "Settings › 2FAS Backup › Export to file, with or without a password. Then pick the .2fas file here."),
+    Source("Proton Authenticator", "Codes", "Settings › Export, as a .json file, with or without a password. Then pick the file here."),
     Source("Bitwarden", "Passwords, codes, cards and addresses", "Settings › Vault › Export vault, as .json or .csv. Choose the file type, not \"Password protected\". Logins keep their 2FA codes and passkeys; cards and identities come too, from .json."),
     Source("Chrome", "Passwords", "Settings › Password Manager › Settings › Export passwords. You get a .csv file."),
     Source("1Password", "Passwords and codes", "On a computer: File › Export › your account, as CSV."),

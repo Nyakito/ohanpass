@@ -52,7 +52,7 @@ object Fill {
 
     /** A new login's name: the site's ("github.com" is GitHub's "Github"), or the app's. */
     fun title(w: Where): String =
-        if (w.web) Health.site(w.label).substringBefore('.').replaceFirstChar(Char::uppercase)
+        if (w.web) w.label.takeIf { h -> h.all { it.isDigit() || it == '.' || it == ':' } } ?: Health.site(w.label).substringBefore('.').replaceFirstChar(Char::uppercase)
         else w.pkg.split('.').filter { it !in setOf("com", "android", "app", "org", "net", "mobile") }.firstOrNull()?.replaceFirstChar(Char::uppercase) ?: w.pkg
 
     /**

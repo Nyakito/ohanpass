@@ -73,6 +73,10 @@ class Model(
     val demo: Boolean,
 ) {
     private val clip = Clip(context)
+    /** The pictures on login tiles. */
+    val icons = SiteIcons(context, scope)
+    var siteIcons by mutableStateOf(prefs.siteIcons)
+        private set
     private val main = Handler(Looper.getMainLooper())
     private val writer = Dispatchers.IO.limitedParallelism(1)
 
@@ -189,6 +193,7 @@ class Model(
         state = State.OPEN
         error = null
         unlocks++
+        if (!demo) { icons.open(k); fetchIcons() }
         pendingLink?.let { pendingLink = null; link(it) }
         pendingWhere?.let { pendingWhere = null; go(it) }
         sync()
@@ -198,6 +203,7 @@ class Model(
         if (state != State.OPEN || demo && !lockable) return
         key?.wipe(); key = null
         contents = Contents()
+        icons.close()
         openId = null; editing = null; page = null; query = ""; tag = null; filter = Filter.ALL
         needsPassword = false
         codesOpen = false; newCode = null; transfer = null; scanning = null; editorCode = null
@@ -205,6 +211,19 @@ class Model(
         clip.wipeNow()
         state = State.LOCKED
     }
+
+    /** Website icons on or off. Off deletes the ones kept. */
+    fun useSiteIcons(on: Boolean) {
+        prefs.siteIcons = on; siteIcons = on
+        if (on) fetchIcons() else icons.forget()
+    }
+
+    /** New sites get their icon, a little after the vault opens or changes. */
+    private fun fetchIcons() {
+        if (!siteIcons || demo) return
+        main.removeCallbacks(iconsSoon); main.postDelayed(iconsSoon, 1_500)
+    }
+    private val iconsSoon = Runnable { if (state == State.OPEN) icons.fetch(com.ohansoftwares.ohanpass.core.SiteIcon.sites(contents)) { key } }
 
     /** Demo vaults stay open on leaving, so screenshots aren't interrupted, unless started locked. */
     var lockable = !demo
@@ -271,6 +290,7 @@ class Model(
         val n = f.with(k, c)
         file = n
         persist(n)
+        fetchIcons()
         // Soon after, so a burst of changes goes to the sync folder at once.
         if (prefs.syncTree != null) { main.removeCallbacks(syncSoon); main.postDelayed(syncSoon, 2_000) }
     }

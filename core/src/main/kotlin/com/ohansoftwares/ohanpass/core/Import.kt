@@ -30,7 +30,7 @@ class CantImport(message: String) : Exception(message)
 
 /**
  * Reads exports from other apps. Codes: Aegis (plain or with a password), 2FAS (plain or with a
- * password), Google Authenticator's transfer codes (see [Migration]) and any list of `otpauth://`
+ * password), Proton Authenticator (plain or with a password), Google Authenticator's transfer codes (see [Migration]) and any list of `otpauth://`
  * links. Passwords: Bitwarden's JSON, and CSV files from Chrome, Bitwarden, 1Password, Proton Pass
  * and most others, matched by their column names.
  */
@@ -47,6 +47,8 @@ object Import {
                 "schemaVersion" in root && ("services" in root || "servicesEncrypted" in root) -> twoFas(root, password)
                 root.bool("encrypted") == true -> throw CantImport("This Bitwarden export has a password. Export again as .json without one.")
                 "items" in root -> bitwarden(root)
+                // Proton Authenticator: {"version":1,"entries":[…]}, or with a password {"version":1,"salt":…,"content":…}.
+                "version" in root && ("entries" in root || ("salt" in root && "content" in root)) -> proton(root, password)
                 else -> throw CantImport("That file isn't one OhanPass can read")
             }
         }
@@ -140,6 +142,41 @@ object Import {
             if (otp.valid) items += code(otp) else skipped++
         }
         return Haul("2FAS", items, skipped)
+    }
+
+    /**
+     * Proton Authenticator's export (proton-pass-common, proton-authenticator/src/entry). Each entry
+     * holds an `otpauth://` or `steam://` link, a name and a note. With a password, the list is
+     * sealed with AES-256-GCM (the 12-byte nonce first) under an Argon2id key: 19 MiB, 2 passes, 1 lane.
+     */
+    private fun proton(root: JsonObject, password: String?): Haul {
+        val list = if ("entries" in root) root else {
+            if (password == null) throw NeedsPassword("Proton Authenticator")
+            val salt = Base64.getDecoder().decode(root.str("salt"))
+            val data = Base64.getDecoder().decode(root.str("content"))
+            if (salt.size != 16 || data.size < 28) throw CantImport("This Proton Authenticator file is damaged")
+            val key = argon2id(password.toByteArray(), salt, 19 * 1024, 2, 1, 32)
+            val plain = try {
+                Cipher.getInstance("AES/GCM/NoPadding").run {
+                    init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, data, 0, 12))
+                    updateAAD("proton.authenticator.export.v1".toByteArray())
+                    doFinal(data, 12, data.size - 12)
+                }
+            } catch (e: javax.crypto.AEADBadTagException) { throw WrongKey() } finally { key.fill(0) }
+            runCatching { json.parseToJsonElement(plain.decodeToString()) as JsonObject }.getOrNull() ?: throw CantImport("This Proton Authenticator file is damaged")
+        }
+        val items = mutableListOf<Item>(); var skipped = 0
+        for (e in (list["entries"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }) {
+            val c = e.obj("content") ?: JsonObject(emptyMap())
+            val name = c.str("name").trim()
+            var otp = Otp.parse(c.str("uri"), issuer = if (c.str("entry_type").equals("Steam", true)) name else "")
+            if (otp == null) { skipped++; continue }
+            // A code with no issuer of its own goes by the name it had in Proton.
+            if (otp.issuer.isBlank() && name.isNotEmpty() && !name.equals(otp.account, true)) otp = otp.copy(issuer = name)
+            items += code(otp, note = e.str("note"))
+        }
+        if (items.isEmpty() && skipped == 0) throw CantImport("No codes in that file")
+        return Haul("Proton Authenticator", items, skipped)
     }
 
     // ---------- Passwords ----------

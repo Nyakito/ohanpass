@@ -72,7 +72,7 @@ fun FillPicker(model: Model, form: Form, onPick: (Item) -> Unit, onClose: () -> 
             if (shown.isEmpty()) item { Empty("None", if (logins.isEmpty()) "No logins in the vault yet." else "Nothing matches \"${query.trim()}\".") }
             items(shown, key = { it.id }) { i ->
                 Row(Modifier.fillMaxWidth().press(sink = 0.98f) { onPick(i) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Tile(i.title, i.kind)
+                    ItemTile(model, i)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Say(i.title, size = 16.sp, weight = 500, lines = 1)
@@ -91,11 +91,31 @@ fun FillSave(model: Model, form: Form, onDone: () -> Unit) {
     BackHandler(onBack = onDone)
     val context = LocalContext.current
     val where = remember { place(context, form.where) }
-    val plan = remember(model.contents) {
+    // The username as the form had it; when the form didn't say, or said wrong, you type it here.
+    var user by remember { mutableStateOf(form.userValue) }
+    val found = remember(model.contents) {
         Fill.saving(model.contents, form.where, form.userValue, form.passValue, System.currentTimeMillis())
             ?.let { if (it.id.isEmpty() && !form.where.web) it.copy(title = where) else it }
     }
+    // A new login takes what's typed here; an update keeps the login's own username unless it had none.
+    val plan = found?.let { p -> if (p.id.isEmpty() || p.username.isEmpty()) p.copy(username = user.trim()) else p }
+    // Only the username is new, on the login OhanPass just saved with a suggested password: you've
+    // said Save already, so it goes straight in, with no second question.
+    val added = remember {
+        plan?.takeIf { p -> p.id.isNotEmpty() && p.username.isNotEmpty() && model.contents.items.firstOrNull { it.id == p.id }?.let { it.username.isEmpty() && it.password == p.password } == true }
+    }
+    if (added != null) androidx.compose.runtime.LaunchedEffect(Unit) {
+        model.saveFill(added)
+        kotlinx.coroutines.delay(1_400)
+        onDone()
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        if (added != null) {
+            DotText("Saved", size = 26.sp)
+            Spacer(Modifier.height(8.dp))
+            Say("${added.username} is now the username of ${added.title}.", color = Grey)
+            return@Column
+        }
         if (plan == null) {
             DotText("Saved", size = 26.sp)
             Spacer(Modifier.height(8.dp))
@@ -113,8 +133,13 @@ fun FillSave(model: Model, form: Form, onDone: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Say(if (nameOnly) "Add ${plan.username} to ${plan.title}, the login OhanPass saved with this password." else if (update) "Replace the password of ${plan.title} with the one you just used. The old one stays in its history." else "Keep this sign-in for $where in OhanPass.", color = Grey)
         Spacer(Modifier.height(20.dp))
+        val typed = found?.let { it.id.isEmpty() || it.username.isEmpty() } == true
+        if (typed) {
+            Field(user, { user = it }, "Username or email", lead = Icons.PERSON, keyboard = androidx.compose.ui.text.input.KeyboardType.Email)
+            Spacer(Modifier.height(10.dp))
+        }
         Column(Modifier.fillMaxWidth().card(24.dp)) {
-            if (plan.username.isNotEmpty()) { FieldRow("Username", plan.username); Rule() }
+            if (!typed && plan.username.isNotEmpty()) { FieldRow("Username", plan.username); Rule() }
             FieldRow("Password", plan.password, secret = true)
         }
         Spacer(Modifier.height(24.dp))

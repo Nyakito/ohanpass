@@ -330,7 +330,7 @@ fun NewCodeSheet(model: Model, otp: Otp) {
             list.forEachIndexed { n, l ->
                 if (n > 0) Rule()
                 Row(Modifier.fillMaxWidth().press(sink = 0.98f) { model.addCode(otp, l.id) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Tile(l.title, l.kind, size = 36.dp)
+                    ItemTile(model, l, size = 36.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Say(l.title, weight = 500, lines = 1)

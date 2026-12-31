@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- Kept for importing from other apps. Nothing in OhanPass goes online yet:
-         the vault is only ever written to this phone or to a backup file you save. -->
+    <!-- Only for "Site icons", when you turn it on: each website is asked for its own icon.
+         The vault never goes online; it's written only to this phone, a backup, or the sync folder. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Only to scan 2FA QR codes, and only while the scanner is open. -->

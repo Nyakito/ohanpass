@@ -67,7 +67,14 @@ val Kind.icon get() = when (this) { Kind.LOGIN -> Icons.KEY; Kind.CARD -> Icons.
 
 /** A site's tile: its monogram in dot-matrix type, the same calm grey for everyone. */
 @Composable
-fun Tile(title: String, kind: Kind, modifier: Modifier = Modifier, size: Dp = 44.dp) {
+fun Tile(title: String, kind: Kind, modifier: Modifier = Modifier, size: Dp = 44.dp, picture: androidx.compose.ui.graphics.ImageBitmap? = null) {
+    if (picture != null) {
+        // A site's icon sits on white, as most are drawn for a light page; an app's fills its tile.
+        Box(modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(androidx.compose.ui.graphics.Color.White), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Image(picture, null, Modifier.size(size * 0.78f).clip(RoundedCornerShape(size * 0.18f)), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+        }
+        return
+    }
     Box(modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(Raised), contentAlignment = Alignment.Center) {
         val m = monogram(title)
         if (m == "?") Icon(kind.icon, size = size * 0.5f, color = Grey)
@@ -266,3 +273,8 @@ fun FieldRow(
     }
 }
 
+
+/** An item's tile: its app's or site's icon when there is one, its letters otherwise. */
+@Composable
+fun ItemTile(model: com.ohansoftwares.ohanpass.Model, i: com.ohansoftwares.ohanpass.core.Item, modifier: Modifier = Modifier, size: Dp = 44.dp) =
+    Tile(i.title, i.kind, modifier, size, model.icons.of(i, model.siteIcons))

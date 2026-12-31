@@ -69,6 +69,10 @@ class Prefs(context: Context, name: String) {
     var syncName: String?
         get() = p.getString("syncName", null)
         set(v) = p.edit().putString("syncName", v).apply()
+    /** Website icons on login tiles, each fetched from its own site. Off until you turn it on. */
+    var siteIcons: Boolean
+        get() = p.getBoolean("siteIcons", false)
+        set(v) = p.edit().putBoolean("siteIcons", v).apply()
     /** When the vault and the sync file last matched. */
     var syncedAt: Long
         get() = p.getLong("syncedAt", 0)

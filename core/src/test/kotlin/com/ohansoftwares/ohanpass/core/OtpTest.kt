@@ -271,4 +271,40 @@ class OtpTest {
         {"type":"hotp","uuid":"2","name":"vpn","issuer":"","note":"office","favorite":false,"info":{"secret":"GEZDGNBVGY3TQOJQ","algo":"SHA1","digits":6,"counter":4},"groups":[]},
         {"type":"motp","uuid":"3","name":"x","issuer":"y","info":{"secret":"abc","algo":"MD5","digits":6,"period":10,"pin":"1234"}}],
         "groups":[{"uuid":"g1","name":"Work"}]}"""
+    // Proton Authenticator, as proton-pass-common's exporter.rs writes it.
+    private val protonPlain = """{"version":1,"entries":[
+        {"id":"a1","content":{"uri":"otpauth://totp/GitHub:me%40mail.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA1&digits=6&period=30","entry_type":"Totp","name":"me@mail.com"},"note":"work"},
+        {"id":"a2","content":{"uri":"otpauth://totp/backup?secret=GEZDGNBVGY3TQOJQ&algorithm=SHA256&digits=8&period=30","entry_type":"Totp","name":"Bank"},"note":null},
+        {"id":"a3","content":{"uri":"steam://JBSWY3DPEHPK3PXP","entry_type":"Steam","name":"Steam main"}},
+        {"id":"a4","content":{"uri":"nonsense","entry_type":"Totp","name":"Broken"}}]}"""
+
+    @Test fun readsProtonAuthenticator() {
+        val h = Import.read(protonPlain.toByteArray())
+        assertEquals("Proton Authenticator", h.source)
+        assertEquals(3, h.items.size); assertEquals(1, h.skipped)
+        val gh = h.items[0].otp!!
+        assertEquals("GitHub", gh.issuer); assertEquals("me@mail.com", gh.account); assertEquals("work", h.items[0].note)
+        val bank = h.items[1].otp!!
+        assertEquals("Bank", bank.issuer, "a code with no issuer takes its Proton name"); assertEquals(8, bank.digits); assertEquals(Algo.SHA256, bank.algorithm)
+        assertEquals(OtpType.STEAM, h.items[2].otp!!.type); assertEquals("Steam main", h.items[2].otp!!.issuer)
+    }
+
+    @Test fun readsProtonAuthenticatorWithAPassword() {
+        // Sealed as password_exporter.rs does: Argon2id 19 MiB, 2 passes, 1 lane; AES-256-GCM, nonce first.
+        val salt = ByteArray(16) { it.toByte() }
+        val nonce = ByteArray(12) { (it + 100).toByte() }
+        // The key from a separate Argon2id: `openssl kdf -keylen 32 -kdfopt pass:correct-horse
+        // -kdfopt hexsalt:000102030405060708090a0b0c0d0e0f -kdfopt iter:2 -kdfopt memcost:19456 -kdfopt lanes:1 ARGON2ID`
+        val key = "60F1262F20BE69111E8F5636727EC2527E6978ADC312D822C6C137510F44FEC7".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val sealed = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").run {
+            init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.GCMParameterSpec(128, nonce))
+            updateAAD("proton.authenticator.export.v1".toByteArray())
+            doFinal(protonPlain.toByteArray())
+        }
+        val b64 = java.util.Base64.getEncoder()
+        val file = """{"version":1,"salt":"${b64.encodeToString(salt)}","content":"${b64.encodeToString(nonce + sealed)}"}""".toByteArray()
+        assertEquals("Proton Authenticator", assertFailsWith<NeedsPassword> { Import.read(file) }.source)
+        assertFailsWith<WrongKey> { Import.read(file, "wrong") }
+        assertEquals(3, Import.read(file, "correct-horse").items.size)
+    }
 }

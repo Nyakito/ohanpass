@@ -234,6 +234,8 @@ fun SettingsPage(
                 top()
                 SettingsGroup("General") {
                     Setting(NAME, "App name", name.label, onClick = { naming = true })
+                    Rule()
+                    SettingSwitch(Icons.GLOBE, "Site icons", if (model.siteIcons) "Each website's icon, fetched from that site only" else "Off: letters. App logins show their app's icon either way", model.siteIcons) { model.useSiteIcons(it) }
                 }
                 SettingsGroup("Unlocking") {
                     if (Bio.available(activity) || model.bioOn) {
@@ -249,7 +251,7 @@ fun SettingsPage(
                 SettingsGroup("2FA codes") {
                     SettingSwitch(Icons.DIAL, "Codes need their own unlock", "A fingerprint or the master password before they show", model.codesLock) { model.lockCodes(it) }
                     Rule()
-                    Setting(Icons.DOWNLOAD, "Import from another app", "Google Authenticator, Aegis, 2FAS, Bitwarden, Chrome, 1Password, Proton Pass", onClick = { model.page = "import" })
+                    Setting(Icons.DOWNLOAD, "Import from another app", "Google Authenticator, Aegis, 2FAS, Proton Authenticator, Bitwarden, Chrome, 1Password, Proton Pass", onClick = { model.page = "import" })
                 }
                 SettingsGroup("Vault") {
                     Setting(PULSE, "Password health", "Weak, reused and old passwords", onClick = { model.page = "health" })
@@ -347,7 +349,7 @@ private fun About(model: Model) {
     }
     Spacer(Modifier.height(10.dp))
     Column(Modifier.fillMaxWidth().card(24.dp)) {
-        Setting(SHIELD_OK, "Privacy", "Sealed with AES-256-GCM under a key from your master password (Argon2id). It stays on this phone unless you save or email a backup or turn on sync, and then only sealed. OhanPass has no servers. No ads, no tracking.")
+        Setting(SHIELD_OK, "Privacy", "Sealed with AES-256-GCM under a key from your master password (Argon2id). It stays on this phone unless you save or email a backup or turn on sync, and then only sealed. Site icons, when on, ask each website for its own icon and nothing else. OhanPass has no servers. No ads, no tracking.")
         Rule()
         Setting(SOURCE, "Source code", "Free and open, GPL-3.0", onClick = { open(repo) })
         Rule()
@@ -370,7 +372,7 @@ fun TrashPage(model: Model, onEmpty: () -> Unit) {
             items.forEachIndexed { n, i ->
                 if (n > 0) Rule()
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Tile(i.title, i.kind, size = 40.dp)
+                    ItemTile(model, i, size = 40.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Say(i.title, weight = 500, lines = 1)
@@ -426,7 +428,7 @@ fun HealthPage(model: Model) {
                 items.forEachIndexed { n, i ->
                     if (n > 0) Rule()
                     Row(Modifier.fillMaxWidth().press(sink = 0.98f) { model.openId = i.id }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Tile(i.title, i.kind, size = 38.dp)
+                        ItemTile(model, i, size = 38.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Say(i.title, weight = 500, lines = 1)

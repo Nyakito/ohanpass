@@ -27,6 +27,8 @@ class Form(
     val card: List<Target> = emptyList(),
     /** An address form's fields (name, email and phone included). */
     val address: List<Target> = emptyList(),
+    /** The field you're in as Android asks. */
+    val focused: AutofillId? = null,
 ) {
     /** It asks where to send things, not only the name on a card. */
     val place get() = address.any { it.part.place }
@@ -38,6 +40,14 @@ class Form(
     val forNew get() = fresh.ifEmpty { pass }
     /** A form for making an account or changing its password, not for signing in. */
     val signup get() = fresh.isNotEmpty()
+    /**
+     * A sign-up form you've started above the password, in the email or name. Its password fields
+     * are left for a request of their own: once you've typed here, Android no longer shows this
+     * answer's suggestions in a later field, but it does ask again for a field the answer left out.
+     */
+    val early get() = signup && focused != null && focused !in pass && focused in all
+    /** The fields this answer covers. */
+    val reach get() = if (early) all - pass.toSet() else all
 }
 
 /** Reads the fields Android shows us: their hints, their web form attributes, their input types, and their names. */
@@ -53,14 +63,28 @@ object Forms {
 
     private class Seen(val node: AssistStructure.ViewNode, val role: Role?)
 
+    /**
+     * The form on the last of a sign-in's screens, with the username from an earlier one when
+     * this one has none: sign-ins that ask for the email first, then the password.
+     */
+    fun latest(screens: List<AssistStructure>, browser: (String) -> Boolean): Form? {
+        val forms = screens.mapNotNull { read(it, browser) }
+        val last = forms.lastOrNull() ?: return null
+        if (last.userValue.isNotEmpty()) return last
+        val earlier = forms.dropLast(1).lastOrNull { it.where.pkg == last.where.pkg && it.where.domain == last.where.domain && it.userValue.isNotEmpty() } ?: return last
+        return Form(last.where, last.user, last.pass, last.otp, earlier.userValue, last.passValue, last.fresh, last.card, last.address, last.focused)
+    }
+
     /** [browser] says whether a package is a browser whose web addresses can be believed. */
     fun read(s: AssistStructure, browser: (String) -> Boolean): Form? {
         val pkg = s.activityComponent?.packageName ?: return null
         var domain: String? = null
+        var focused: AutofillId? = null
         val seen = mutableListOf<Seen>()
         val menus = mutableListOf<AssistStructure.ViewNode>()
         fun walk(n: AssistStructure.ViewNode) {
             if (domain == null) n.webDomain?.takeIf { it.isNotBlank() }?.let { domain = it }
+            if (n.isFocused && n.autofillId != null) focused = n.autofillId
             if (n.visibility == View.VISIBLE && n.autofillId != null) {
                 if (editable(n)) seen += Seen(n, role(n)) else if (menu(n)) menus += n
             }
@@ -92,7 +116,7 @@ object Forms {
         if (pass.isEmpty() && user.isEmpty() && otp.isEmpty() && taken.isEmpty()) return null
         val fresh = fresh(pass.map { it.node })
         fun text(l: List<Seen>) = l.firstNotNullOfOrNull { v -> v.node.autofillValue?.takeIf { it.isText }?.textValue?.toString()?.takeIf { it.isNotEmpty() } }.orEmpty()
-        return Form(Fill.Where(pkg, domain, browser = domain != null && browser(pkg)), user.map { it.node.autofillId!! }, pass.map { it.node.autofillId!! }, otp.map { it.node.autofillId!! }, text(user), text(pass), fresh, card, address)
+        return Form(Fill.Where(pkg, domain, browser = domain != null && browser(pkg)), user.map { it.node.autofillId!! }, pass.map { it.node.autofillId!! }, otp.map { it.node.autofillId!! }, text(user), text(pass), fresh, card, address, focused)
     }
 
     private fun guess(n: AssistStructure.ViewNode): Checkout.Guess? {

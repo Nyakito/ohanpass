@@ -63,4 +63,11 @@ class FillTest {
         val later = Fill.saving(Contents(c.items + early), web, "late@mail.com", "S3cret!", 6)!!
         assertEquals("new", later.id); assertEquals("late@mail.com", later.username)
     }
+
+    @Test fun newLoginsAreNamedForTheirSite() {
+        assertEquals("Github", Fill.title(Fill.Where("org.mozilla.firefox", "www.github.com", browser = true)))
+        assertEquals("Bbc", Fill.title(Fill.Where("org.mozilla.firefox", "account.bbc.co.uk", browser = true)))
+        // An address with no name keeps all of it, not its last number.
+        assertEquals("192.168.1.1", Fill.title(Fill.Where("org.mozilla.firefox", "192.168.1.1", browser = true)))
+    }
 }

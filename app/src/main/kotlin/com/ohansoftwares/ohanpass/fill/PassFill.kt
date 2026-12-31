@@ -32,9 +32,12 @@ class PassFill : AutofillService() {
         callback.onSuccess(response)
     }
 
-    /** A sign-in was sent: our screen asks whether to save it, unlocking first if needed. */
+    /**
+     * A sign-in was sent: our screen asks whether to save it, unlocking first if needed. Android
+     * hands over every screen of the sign-in, so a username typed a step before the password counts.
+     */
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
-        val form = request.fillContexts.lastOrNull()?.structure?.let { s -> Forms.read(s) { Browsers.trusted(this, it) } }
+        val form = Forms.latest(request.fillContexts.map { it.structure }) { Browsers.trusted(this, it) }
         if (form == null || form.passValue.isEmpty() || form.where.pkg == packageName || model.state == State.SETUP) return callback.onSuccess()
         // With the vault open, a sign-in that's already in it needs no question.
         val m = model

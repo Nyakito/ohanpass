@@ -103,7 +103,7 @@ private fun RecentRow(model: Model, recent: List<Item>) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         recent.forEach { i ->
             Column(Modifier.width(96.dp).press(i.title, sink = 0.96f) { model.openId = i.id }.card(22.dp).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Tile(i.title, i.kind, size = 44.dp)
+                ItemTile(model, i, size = 44.dp)
                 Spacer(Modifier.height(10.dp))
                 Say(i.title, size = 13.sp, weight = 500, lines = 1, align = TextAlign.Center)
             }
@@ -118,7 +118,7 @@ private fun ItemRow(model: Model, i: Item) {
             .padding(start = 20.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Tile(i.title, i.kind)
+        ItemTile(model, i)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -148,7 +148,7 @@ fun ItemPage(model: Model, i: Item, activity: android.app.Activity, onEdit: () -
             RoundButton(Icons.TRASH, "Move to the trash", size = 44.dp, onClick = onDelete)
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-            Tile(i.title, i.kind, size = 72.dp)
+            ItemTile(model, i, size = 72.dp)
             Spacer(Modifier.height(18.dp))
             Say(i.title, size = 28.sp, weight = 500, lines = 2)
             Spacer(Modifier.height(2.dp))

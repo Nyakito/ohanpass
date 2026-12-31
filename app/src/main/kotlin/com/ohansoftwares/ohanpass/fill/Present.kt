@@ -99,7 +99,7 @@ object Present {
 
     /** A login's username and password for this form's fields. */
     fun login(c: Context, f: Form, i: Item, spec: InlinePresentationSpec? = null): Dataset =
-        dataset(c, i.id, f.user.map { it to i.username } + f.current.map { it to i.password }, Shown(i.title, i.username.ifEmpty { "Password" }), spec)
+        dataset(c, i.id, f.user.map { it to i.username } + (if (f.early) emptyList() else f.current).map { it to i.password }, Shown(i.title, i.username.ifEmpty { "Password" }), spec)
 
     /**
      * A suggested password, once you've chosen it: in the new-password field and its confirmation,
@@ -168,9 +168,17 @@ object Present {
             PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE, mayOpen(),
         ).intentSender
 
-    /** Asks to save a sign-in when the form is sent, if it has a password field. */
+    /**
+     * Asks to save a sign-in when the form is sent, if it has a password field. A screen with only
+     * a username is held, not saved, so the password screen after it brings the username along.
+     */
     private fun save(f: Form): SaveInfo? {
-        if (f.pass.isEmpty()) return null
+        // The password fields' own request brings the save, with them and the username.
+        if (f.early) return null
+        if (f.pass.isEmpty()) {
+            if (f.user.isEmpty() || f.card.isNotEmpty() || f.address.isNotEmpty()) return null
+            return SaveInfo.Builder(SaveInfo.SAVE_DATA_TYPE_USERNAME, f.user.toTypedArray()).setFlags(SaveInfo.FLAG_DELAY_SAVE).build()
+        }
         val type = SaveInfo.SAVE_DATA_TYPE_PASSWORD or if (f.user.isNotEmpty()) SaveInfo.SAVE_DATA_TYPE_USERNAME else 0
         return SaveInfo.Builder(type, f.pass.toTypedArray()).apply {
             if (f.user.isNotEmpty()) setOptionalIds(f.user.toTypedArray())
@@ -198,13 +206,13 @@ object Present {
                 .forEach { i -> address(c, f, i, spec(req, n))?.let { sets += it; n++ } }
         }
         // On a sign-up or change-password form the suggestion comes first; elsewhere after your logins.
-        if (f.signup) sets += suggest(c, f, spec(req, n++))
-        if (f.user.isNotEmpty() || f.pass.isNotEmpty()) {
+        if (f.signup && !f.early) sets += suggest(c, f, spec(req, n++))
+        if (f.user.isNotEmpty() || (f.pass.isNotEmpty() && !f.early)) {
             Fill.logins(contents, f.where).take(4).forEach { i -> sets += login(c, f, i, spec(req, n++)) }
         }
         if (f.pass.isNotEmpty() && !f.signup) sets += suggest(c, f, spec(req, n++))
         if (f.user.isNotEmpty() || f.pass.isNotEmpty()) {
-            sets += dataset(c, null, f.all.map { it to null }, Shown("Search OhanPass", "Pick a login for ${place(c, f.where)}"), spec(req, n++), sender(c, FillActivity.PICK, 2))
+            sets += dataset(c, null, f.reach.map { it to null }, Shown("Search OhanPass", "Pick a login for ${place(c, f.where)}"), spec(req, n++), sender(c, FillActivity.PICK, 2))
         }
         return FillResponse.Builder().apply {
             sets.forEach(::addDataset)
@@ -220,9 +228,10 @@ object Present {
         val ip = inline(c, spec(req, 0), s)
         val auth = sender(c, FillActivity.UNLOCK, 1)
         return FillResponse.Builder().apply {
-            if (Build.VERSION.SDK_INT >= 33) setAuthentication(f.all.toTypedArray(), auth, Presentations.Builder().setMenuPresentation(rv).apply { if (ip != null) setInlinePresentation(ip) }.build())
-            else if (Build.VERSION.SDK_INT >= 30 && ip != null) setAuthentication(f.all.toTypedArray(), auth, rv, ip)
-            else setAuthentication(f.all.toTypedArray(), auth, rv)
+            val ids = f.reach.toTypedArray()
+            if (Build.VERSION.SDK_INT >= 33) setAuthentication(ids, auth, Presentations.Builder().setMenuPresentation(rv).apply { if (ip != null) setInlinePresentation(ip) }.build())
+            else if (Build.VERSION.SDK_INT >= 30 && ip != null) setAuthentication(ids, auth, rv, ip)
+            else setAuthentication(ids, auth, rv)
             save(f)?.let(::setSaveInfo)
         }.build()
     }
