@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- For importing from other apps in later versions. Phase 1 never goes online:
+    <!-- Kept for importing from other apps. Nothing in OhanPass goes online yet:
          the vault is only ever written to this phone or to a backup file you save. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Only to scan 2FA QR codes, and only while the scanner is open. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
         android:name=".PassApp"
@@ -29,6 +32,14 @@
                 <data android:scheme="file" />
                 <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/x-ohanpass" />
+            </intent-filter>
+            <!-- A 2FA code's link, or Google Authenticator's transfer link. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="otpauth" />
+                <data android:scheme="otpauth-migration" />
             </intent-filter>
         </activity>
         <!-- The launcher entry. Later versions add other names as more aliases, like the other Ohan apps. -->

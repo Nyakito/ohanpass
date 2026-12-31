@@ -114,7 +114,7 @@ private fun RecentRow(model: Model, recent: List<Item>) {
 @Composable
 private fun ItemRow(model: Model, i: Item) {
     Row(
-        Modifier.fillMaxWidth().press(sink = 0.98f, onLongClick = { model.copy(secretName(i), i.mainSecret, i) }) { model.openId = i.id }
+        Modifier.fillMaxWidth().press(sink = 0.98f, onLongClick = { if (i.kind == Kind.CODE) model.copyCode(i) else model.copy(secretName(i), i.mainSecret, i) }) { model.openId = i.id }
             .padding(start = 20.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -128,17 +128,18 @@ private fun ItemRow(model: Model, i: Item) {
             val sub = i.subtitle
             if (sub.isNotEmpty()) Say(sub, size = 13.sp, color = Grey, lines = 1)
         }
-        if (i.mainSecret.isNotEmpty() && i.kind != Kind.NOTE)
+        if (i.kind == Kind.CODE) RoundButton(Icons.COPY, "Copy code for ${i.title}", size = 40.dp, tint = Card) { model.copyCode(i) }
+        else if (i.mainSecret.isNotEmpty() && i.kind != Kind.NOTE)
             RoundButton(Icons.COPY, "Copy ${secretName(i).lowercase()} for ${i.title}", size = 40.dp, tint = Card) { model.copy(secretName(i), i.mainSecret, i) }
     }
 }
 
-fun secretName(i: Item) = when (i.kind) { Kind.CARD -> "Card number"; Kind.NOTE -> "Note"; else -> "Password" }
+fun secretName(i: Item) = when (i.kind) { Kind.CARD -> "Card number"; Kind.NOTE -> "Note"; Kind.CODE -> "Code"; else -> "Password" }
 
 // ---------- One item ----------
 
 @Composable
-fun ItemPage(model: Model, i: Item, onEdit: () -> Unit, onDelete: () -> Unit, onQr: () -> Unit, onHistory: () -> Unit) {
+fun ItemPage(model: Model, i: Item, activity: android.app.Activity, onEdit: () -> Unit, onDelete: () -> Unit, onQr: () -> Unit, onHistory: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 32.dp)) {
         Header("", onBack = { model.openId = null }) {
@@ -159,6 +160,14 @@ fun ItemPage(model: Model, i: Item, onEdit: () -> Unit, onDelete: () -> Unit, on
             Kind.LOGIN -> Group(null) {
                 if (i.username.isNotEmpty()) { FieldRow("Username", i.username, onCopy = copy("Username", i.username, secret = false)); Rule() }
                 PasswordRow(i, copy("Password", i.password), onHistory)
+                if (i.otp != null) { Rule(); CodeLine(model, i, activity) }
+            }
+            Kind.CODE -> Group(null) {
+                CodeLine(model, i, activity)
+                i.otp?.takeIf { !model.codesLocked }?.let { o ->
+                    if (o.account.isNotBlank()) { Rule(); FieldRow("Account", o.account, onCopy = copy("Account", o.account, secret = false)) }
+                    Rule(); FieldRow("Setup key", o.secret, secret = true, mono = true, onCopy = copy("Setup key", o.secret))
+                }
             }
             Kind.CARD -> Group(null) {
                 if (i.cardName.isNotEmpty()) { FieldRow("Name on card", i.cardName, onCopy = copy("Name", i.cardName, secret = false)); Rule() }
@@ -178,6 +187,14 @@ fun ItemPage(model: Model, i: Item, onEdit: () -> Unit, onDelete: () -> Unit, on
         if (i.kind == Kind.WIFI) {
             Spacer(Modifier.height(12.dp))
             Pill("Share as QR code", Modifier.fillMaxWidth().padding(horizontal = 16.dp), dark = true, onClick = onQr)
+        }
+        i.otp?.let { o ->
+            if (model.codesLocked) return@let
+            Spacer(Modifier.height(10.dp))
+            Say(describe(o), Modifier.padding(horizontal = 28.dp), size = 13.sp, color = Grey)
+            Spacer(Modifier.height(12.dp))
+            // To move the code to another phone or app: its setup QR code, shown only when asked.
+            Pill("Show setup QR code", Modifier.fillMaxWidth().padding(horizontal = 16.dp), dark = true, onClick = onQr)
         }
         if (i.kind == Kind.LOGIN && i.urls.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
@@ -243,10 +260,17 @@ fun HistoryList(model: Model, i: Item) {
     }
 }
 
-/** A Wi-Fi network as a QR code any phone camera can join, drawn in dots on white so every camera reads it. */
+/** A Wi-Fi network as a QR code any phone camera can join; or a 2FA code's setup, for moving it to another app. */
 @Composable
 fun WifiQr(i: Item) {
-    val text = Wifi.qr(i.ssid, i.password, i.wifiSecurity, i.hiddenNetwork)
+    val o = i.otp
+    if (o != null) QrCode(o.uri(), o.name, "Scan it in another authenticator to move this code. Anyone who sees it can make your codes.")
+    else QrCode(Wifi.qr(i.ssid, i.password, i.wifiSecurity, i.hiddenNetwork), i.ssid, "Point a phone's camera at it to join")
+}
+
+/** A QR code drawn in dots on white, so every camera reads it. */
+@Composable
+fun QrCode(text: String, title: String, line: String) {
     val m = remember(text) { QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M, EncodeHintType.MARGIN to 0)) }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth(0.82f).aspectRatio(1f).clip(RoundedCornerShape(28.dp)).background(White).padding(22.dp)) {
@@ -267,7 +291,7 @@ fun WifiQr(i: Item) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        Say(i.ssid, size = 18.sp, weight = 500)
-        Say("Point a phone's camera at it to join", color = Grey, size = 14.sp)
+        Say(title, size = 18.sp, weight = 500)
+        Say(line, Modifier.padding(horizontal = 12.dp), color = Grey, size = 14.sp, align = TextAlign.Center)
     }
 }

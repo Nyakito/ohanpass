@@ -190,6 +190,13 @@ object Icons {
     const val TIMER = "M12 7.500v5l3 2M12 4a8.500 8.500 0 1 0 0.01 0zM10 2.500h4"
     const val PLUS_SMALL = "M12 8v8M8 12h8"
     const val ARROW_RIGHT = "M9 5l7 7-7 7"
+    const val CAMERA = "M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4zM12 10.500a3 3 0 1 0 0.01 0z"
+    const val IMAGE = "M4 5h16v14H4zM4 16l4.500-4.500 4 4 2.500-2.500L20 18M15.500 9v0.01"
+    const val LINK = "M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"
+    const val KEYBOARD = "M3.500 6.500h17v11h-17zM7 10v0.01M10.500 10v0.01M14 10v0.01M17 10v0.01M8 14h8"
+    /** A code's dial: a ring with a hand, for 2FA codes. */
+    const val DIAL = "M12 3.500a8.500 8.500 0 1 0 0.01 0zM12 7v5h4M12 2v0.01M19 5v0.01M22 12v0.01"
+    const val FILE = "M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500"
 }
 
 @Composable

@@ -7,7 +7,14 @@ import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ohansoftwares.ohanpass.core.CantImport
 import com.ohansoftwares.ohanpass.core.Contents
+import com.ohansoftwares.ohanpass.core.Haul
+import com.ohansoftwares.ohanpass.core.Import
+import com.ohansoftwares.ohanpass.core.Migration
+import com.ohansoftwares.ohanpass.core.NeedsPassword
+import com.ohansoftwares.ohanpass.core.Otp
+import com.ohansoftwares.ohanpass.core.OtpType
 import com.ohansoftwares.ohanpass.core.Item
 import com.ohansoftwares.ohanpass.core.Kdf
 import com.ohansoftwares.ohanpass.core.Kind
@@ -28,8 +35,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class State { SETUP, LOCKED, OPEN }
-enum class Tab { VAULT, GENERATOR }
-enum class Filter(val label: String) { ALL("All"), FAVOURITES("Favourites"), LOGINS("Logins"), CARDS("Cards"), NOTES("Notes"), WIFI("Wi-Fi") }
+enum class Tab { VAULT, CODES, GENERATOR }
+enum class Filter(val label: String) { ALL("All"), FAVOURITES("Favourites"), LOGINS("Logins"), CODES("2FA codes"), CARDS("Cards"), NOTES("Notes"), WIFI("Wi-Fi") }
+
+/** Where a scanned QR code goes: a new code, the login being edited, or Google Authenticator's transfer. */
+enum class ScanFor { CODE, EDITOR }
+
+/** A code read from a QR code or a link, waiting for you to say where it goes. */
+data class NewCode(val otp: Otp)
+
+/** Google Authenticator's transfer, which can take several QR codes: what's been read so far. */
+data class Transfer(val id: Int, val size: Int, val got: Map<Int, List<Otp>>, val skipped: Int) {
+    val done get() = got.size >= size
+}
+
+/** An export from another app, read and waiting to come in. */
+data class Incoming(val haul: Haul, val file: android.net.Uri?)
 
 /**
  * The vault, locked or open, and everything you do with it.
@@ -92,6 +113,7 @@ class Model(
                 Filter.ALL -> true
                 Filter.FAVOURITES -> i.favourite
                 Filter.LOGINS -> i.kind == Kind.LOGIN
+                Filter.CODES -> i.otp != null
                 Filter.CARDS -> i.kind == Kind.CARD
                 Filter.NOTES -> i.kind == Kind.NOTE
                 Filter.WIFI -> i.kind == Kind.WIFI
@@ -157,6 +179,7 @@ class Model(
         state = State.OPEN
         error = null
         unlocks++
+        pendingLink?.let { pendingLink = null; link(it) }
     }
 
     fun lock() {
@@ -165,6 +188,8 @@ class Model(
         contents = Contents()
         openId = null; editing = null; page = null; query = ""; tag = null; filter = Filter.ALL
         needsPassword = false
+        codesOpen = false; newCode = null; transfer = null; scanning = null; editorCode = null
+        importing = null; sealedImport = null
         clip.wipeNow()
         state = State.LOCKED
     }
@@ -301,8 +326,12 @@ class Model(
     /** A backup picked or opened from another app, waiting for its password. */
     var incoming by mutableStateOf<VaultFile?>(null)
 
-    fun peek(bytes: ByteArray) {
-        incoming = try { VaultFile.decode(bytes.decodeToString()) } catch (e: NotAVault) { note = "That isn't an OhanPass backup"; null } catch (e: NewerVault) { note = e.message; null }
+    /** A file opened or shared from another app: an OhanPass backup, or another app's export. */
+    fun peek(bytes: ByteArray, uri: android.net.Uri? = null, backupOnly: Boolean = false) {
+        incoming = try { VaultFile.decode(bytes.decodeToString()) } catch (e: NotAVault) {
+            if (backupOnly || state == State.SETUP) note = "That isn't an OhanPass backup" else readImport(bytes, uri)
+            null
+        } catch (e: NewerVault) { note = e.message; null }
     }
 
     /**
@@ -329,6 +358,112 @@ class Model(
         }
         incoming = null
         done()
+    }
+
+    // ---------- Codes ----------
+
+    /** Passed "Codes need their own unlock" since the vault opened. */
+    var codesOpen by mutableStateOf(false)
+    var codesLock by mutableStateOf(prefs.codesLock)
+        private set
+    val codesLocked get() = codesLock && !codesOpen
+
+    fun lockCodes(on: Boolean) { codesLock = on; prefs.codesLock = on; if (on) codesOpen = true }
+
+    /** The extra check for codes: the master password. (Fingerprint goes through [Bio.confirm].) */
+    fun unlockCodes(password: String) = work {
+        val f = file ?: return@work
+        try { withContext(Dispatchers.Default) { f.unlock(VaultFile.PASSWORD, password.toByteArray()) }.wipe() } catch (e: WrongKey) { error = "That's not the master password"; return@work }
+        codesOpen = true
+    }
+
+    var newCode by mutableStateOf<NewCode?>(null)
+    var transfer by mutableStateOf<Transfer?>(null)
+    /** The scanner is open, and for what. */
+    var scanning by mutableStateOf<ScanFor?>(null)
+    /** A code scanned for the login being edited, for the editor to pick up. */
+    var editorCode by mutableStateOf<Otp?>(null)
+    /** A link that came in while the vault was locked. */
+    private var pendingLink: String? = null
+
+    /**
+     * A QR code's text or a link: a code, or one part of Google Authenticator's transfer.
+     * Returns false when it's neither, so the scanner keeps looking.
+     */
+    fun link(text: String, from: ScanFor = ScanFor.CODE): Boolean {
+        if (state != State.OPEN) { pendingLink = text; return true }
+        val t = text.trim()
+        if (Migration.isMigration(t)) {
+            val b = Migration.read(t) ?: run { note = "That transfer code couldn't be read"; return false }
+            val tr = transfer?.takeIf { it.id == b.id && it.size == b.size } ?: Transfer(b.id, b.size, emptyMap(), 0)
+            if (b.index in tr.got) return true
+            val n = tr.copy(got = tr.got + (b.index to b.codes), skipped = tr.skipped + b.skipped)
+            if (n.done) {
+                transfer = null; scanning = null
+                offer(Haul("Google Authenticator", n.got.toSortedMap().values.flatten().map { Import.code(it) }, n.skipped), null)
+            } else { transfer = n; note = "${n.got.size} of ${n.size} transfer codes read" }
+            return true
+        }
+        val otp = Otp.parse(t) ?: return false
+        scanning = null
+        if (from == ScanFor.EDITOR) { editorCode = otp; return true }
+        if (Vault.has(contents, otp)) { note = "That code is already in the vault"; return true }
+        newCode = NewCode(otp)
+        return true
+    }
+
+    /** Puts a new code on a login, or on its own when [loginId] is null. */
+    fun addCode(otp: Otp, loginId: String?) {
+        val now = now()
+        if (loginId != null) {
+            save(Vault.attach(contents, loginId, otp, now)); note = "Code added to ${contents.items.firstOrNull { it.id == loginId }?.title}"
+        } else {
+            save(Vault.add(contents, Import.code(otp), now)); note = "Code added"
+        }
+        newCode = null
+    }
+
+    fun copyCode(i: Item) {
+        val o = i.otp ?: return
+        if (codesLocked) { note = "Codes are locked. Open them on the Codes tab."; return }
+        copy("Code", o.code(System.currentTimeMillis()), i)
+    }
+
+    /** HOTP: the next code, which the site will expect after this one. */
+    fun nextCode(i: Item) = save(Vault.nextCounter(contents, i.id, now()))
+
+    // ---------- Importing from other apps ----------
+
+    var importing by mutableStateOf<Incoming?>(null)
+    /** An export with a password, waiting for it. */
+    var sealedImport by mutableStateOf<Pair<String, ByteArray>?>(null)
+    private var sealedUri: android.net.Uri? = null
+
+    /** An export file from another app. Ones with a password ask for it first. */
+    fun readImport(bytes: ByteArray, uri: android.net.Uri?, password: String? = null) = work {
+        try {
+            val h = withContext(Dispatchers.Default) { Import.read(bytes, password) }
+            sealedImport = null
+            offer(h, uri ?: sealedUri)
+        } catch (e: NeedsPassword) { sealedImport = e.source to bytes; sealedUri = uri }
+        catch (e: WrongKey) { error = "That's not the password for this export" }
+        catch (e: CantImport) { note = e.message; sealedImport = null }
+        catch (e: Exception) { note = "That file couldn't be read"; sealedImport = null }
+    }
+
+    private fun offer(h: Haul, uri: android.net.Uri?) {
+        if (h.items.isEmpty()) { note = "Nothing to bring in from that file"; return }
+        importing = Incoming(h, uri)
+    }
+
+    /** What bringing it in would do, for the panel to say before you agree. */
+    fun preview(h: Haul) = Vault.bring(contents, h.items, now())
+
+    fun bringIn(): Vault.Brought? {
+        val inc = importing ?: return null
+        val r = Vault.bring(contents, inc.haul.items, now())
+        save(r.contents)
+        return r
     }
 
     // ---------- Helpers ----------

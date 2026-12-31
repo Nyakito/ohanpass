@@ -3,7 +3,7 @@ package com.ohansoftwares.ohanpass.core
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class Kind(val label: String) { LOGIN("Login"), CARD("Card"), NOTE("Note"), WIFI("Wi-Fi") }
+enum class Kind(val label: String) { LOGIN("Login"), CARD("Card"), NOTE("Note"), WIFI("Wi-Fi"), CODE("2FA code") }
 
 /** An extra field you add yourself, such as a PIN or a security answer. */
 @Serializable
@@ -16,6 +16,7 @@ data class OldPassword(val password: String, val until: Long)
 /**
  * One thing in the vault. Every kind uses [title], [note], [extras] and [tags];
  * the rest belongs to one kind (a Wi-Fi network keeps its password in [password]).
+ * A login can carry its site's 2FA code in [otp]; a [Kind.CODE] item is a code kept on its own.
  */
 @Serializable
 data class Item(
@@ -44,6 +45,7 @@ data class Item(
     /** When it went to the trash, or 0. */
     val trashed: Long = 0,
     val history: List<OldPassword> = emptyList(),
+    val otp: Otp? = null,
 ) {
     val inTrash get() = trashed > 0
 
@@ -53,6 +55,7 @@ data class Item(
         Kind.CARD -> Card.masked(cardNumber).ifBlank { cardName }
         Kind.NOTE -> note.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
         Kind.WIFI -> ssid
+        Kind.CODE -> otp?.account.orEmpty()
     }
 
     /** The one secret a row's copy button copies. */
@@ -60,11 +63,12 @@ data class Item(
         Kind.LOGIN, Kind.WIFI -> password
         Kind.CARD -> Card.digits(cardNumber)
         Kind.NOTE -> note
+        Kind.CODE -> ""
     }
 
     /** Saves an edit, keeping the replaced password in the history. */
     fun edited(new: Item, now: Long): Item {
-        val changed = kind != Kind.NOTE && password.isNotEmpty() && new.password != password
+        val changed = kind != Kind.NOTE && kind != Kind.CODE && password.isNotEmpty() && new.password != password
         val history = if (changed) (listOf(OldPassword(password, now)) + history).take(MAX_HISTORY) else history
         return new.copy(id = id, created = created, modified = now, used = used, trashed = trashed, history = history)
     }

@@ -82,4 +82,23 @@ object Bio {
             }
         })
     }
+
+    /** Fingerprint only, with no key behind it: for "Codes need their own unlock", once the vault is already open. */
+    fun confirm(a: Activity, title: String, ok: () -> Unit, failed: (String?) -> Unit) {
+        val cancel = CancellationSignal()
+        val run = a.mainExecutor
+        val prompt = BiometricPrompt.Builder(a)
+            .setTitle(title)
+            .setConfirmationRequired(false)
+            .apply { if (Build.VERSION.SDK_INT >= 30) setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG) }
+            .setNegativeButton("Use password", run) { _, _ -> cancel.cancel(); failed(null) }
+            .build()
+        prompt.authenticate(cancel, run, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = ok()
+            override fun onAuthenticationError(code: Int, message: CharSequence?) {
+                val quiet = code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
+                failed(if (quiet) null else message?.toString())
+            }
+        })
+    }
 }

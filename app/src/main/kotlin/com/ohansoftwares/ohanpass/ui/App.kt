@@ -51,8 +51,20 @@ import com.ohansoftwares.ohanpass.Files
 import com.ohansoftwares.ohanpass.Model
 import com.ohansoftwares.ohanpass.State
 import com.ohansoftwares.ohanpass.Tab
+import com.ohansoftwares.ohanpass.Qr
+import com.ohansoftwares.ohanpass.ScanFor
 import com.ohansoftwares.ohanpass.core.Kind
+import android.Manifest
+import android.content.pm.PackageManager
+import android.provider.DocumentsContract
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private sealed interface Screen
 private data object Home : Screen
@@ -75,13 +87,18 @@ fun App(model: Model, activity: Activity) {
     var clipTime by remember { mutableStateOf(false) }
     var changing by remember { mutableStateOf(false) }
     var newKitAsk by remember { mutableStateOf(false) }
+    var addingCode by remember { mutableStateOf(false) }
+    var purpose by remember { mutableStateOf(ScanFor.CODE) }
+    val scope = rememberCoroutineScope()
 
     fun saved(where: String) { model.note = "Saved to $where" }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
+        model.away = false
         val b = pendingBytes; pendingBytes = null
         if (uri != null && b != null) runCatching { Files.write(context, uri, b) }.onSuccess { saved("the folder you picked") }.onFailure { model.note = "Couldn't save the file" }
     }
     val createPdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri: Uri? ->
+        model.away = false
         val b = pendingBytes; pendingBytes = null
         if (uri != null && b != null) runCatching { Files.write(context, uri, b) }.onSuccess { saved("the folder you picked") }.onFailure { model.note = "Couldn't save the file" }
     }
@@ -95,10 +112,12 @@ fun App(model: Model, activity: Activity) {
         }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let { runCatching { Files.read(context, it) }.onSuccess(model::peek).onFailure { model.note = "Couldn't read that file" } }
+        model.away = false
+        uri?.let { runCatching { Files.read(context, it) }.onSuccess { b -> model.peek(b, it, backupOnly = true) }.onFailure { model.note = "Couldn't read that file" } }
     }
     val getFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        uri?.let { runCatching { Files.read(context, it) }.onSuccess(model::peek).onFailure { model.note = "Couldn't read that file" } }
+        model.away = false
+        uri?.let { runCatching { Files.read(context, it) }.onSuccess { b -> model.peek(b, it, backupOnly = true) }.onFailure { model.note = "Couldn't read that file" } }
     }
     fun restore() {
         model.away = true
@@ -106,6 +125,56 @@ fun App(model: Model, activity: Activity) {
             .recoverCatching { getFile.launch("application/octet-stream") }
             .onFailure { model.away = false; model.note = "Open the .ohanpass file from your files app" }
     }
+    // ---------- Codes: the camera, screenshots and export files ----------
+    // Each result clears "away": a permission dialog or a picker sheet over OhanPass doesn't stop it,
+    // so coming back doesn't clear it, and leaving later wouldn't lock.
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        model.away = false
+        if (ok) model.scanning = purpose else model.note = "OhanPass needs the camera to scan QR codes"
+    }
+    fun scan(p: ScanFor) {
+        addingCode = false; purpose = p
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) model.scanning = p
+        else { model.away = true; camera.launch(Manifest.permission.CAMERA) }
+    }
+    val pictures = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        model.away = false
+        if (uri == null) return@rememberLauncherForActivityResult
+        val p = purpose
+        scope.launch {
+            val found = withContext(Dispatchers.Default) { runCatching { Qr.picture(context, uri) }.getOrNull() }
+            when {
+                found == null -> model.note = "Couldn't open that picture"
+                found.isEmpty() -> model.note = "No QR code in that picture"
+                // Every code in it is tried: a screenshot can hold more than one.
+                found.map { model.link(it, p) }.none { it } -> model.note = "That QR code isn't a 2FA code"
+            }
+        }
+    }
+    fun picture(p: ScanFor) {
+        addingCode = false; purpose = p; model.away = true
+        runCatching { pictures.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }.onFailure { model.away = false; model.note = "No photo picker on this phone" }
+    }
+    val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        model.away = false
+        uri?.let { runCatching { Files.read(context, it) }.onSuccess { b -> model.peek(b, it) }.onFailure { model.note = "Couldn't read that file" } }
+    }
+    fun pickExport() {
+        model.away = true
+        runCatching { exportFile.launch(arrayOf("*/*")) }.onFailure { model.away = false; model.note = "Share the export to OhanPass from your files app" }
+    }
+    fun brought(delete: Boolean) {
+        val file = model.importing?.file
+        val r = model.bringIn() ?: return
+        model.importing = null
+        val gone = delete && file != null && runCatching { DocumentsContract.deleteDocument(context.contentResolver, file) }.getOrDefault(false)
+        model.note = listOfNotNull(
+            "${r.added} added",
+            r.attached.takeIf { it > 0 }?.let { "$it code${if (it == 1) "" else "s"} on logins" },
+            if (delete && file != null) (if (gone) "file deleted" else "delete the file yourself") else null,
+        ).joinToString(" · ")
+    }
+
     fun backup() { model.backupBytes()?.let { save(model.backupName(), "application/octet-stream", it) } }
     fun kitPdf(words: List<String>) = save(EmergencyKit.name(), "application/pdf", EmergencyKit.pdf(context, words))
 
@@ -124,7 +193,7 @@ fun App(model: Model, activity: Activity) {
                 State.SETUP.name -> Setup(model, activity, onRestore = ::restore, onPdf = ::kitPdf)
                 State.LOCKED.name -> Lock(model, activity)
                 "new" -> NewPassword(model)
-                else -> Vault(model, activity, onNew = { adding = true }, onTrash = { trashing = true }, onQr = { qr = true }, onHistory = { history = true },
+                else -> Vault(model, activity, onNew = { adding = true }, onAddCode = { addingCode = true }, onPickExport = ::pickExport, onScanTransfer = { scan(ScanFor.CODE) }, onScanForEditor = { scan(ScanFor.EDITOR) }, onTrash = { trashing = true }, onQr = { qr = true }, onHistory = { history = true },
                     onAutoLock = { autoLock = true }, onClip = { clipTime = true }, onChange = { changing = true }, onNewKit = { newKitAsk = true },
                     onBackup = ::backup, onRestore = ::restore, onEmpty = { emptying = true })
             }
@@ -136,11 +205,11 @@ fun App(model: Model, activity: Activity) {
             Kind.entries.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                     row.forEach { k ->
-                        Column(Modifier.weight(1f).press(k.label, sink = 0.96f) { adding = false; model.startNew(k) }.card(24.dp, Raised).padding(18.dp)) {
+                        Column(Modifier.weight(1f).press(k.label, sink = 0.96f) { adding = false; if (k == Kind.CODE) addingCode = true else model.startNew(k) }.card(24.dp, Raised).padding(18.dp)) {
                             Icon(k.icon, size = 26.dp)
                             Spacer(Modifier.height(18.dp))
                             Say(k.label, size = 16.sp, weight = 500)
-                            Say(when (k) { Kind.LOGIN -> "Site or app"; Kind.CARD -> "Bank or credit"; Kind.NOTE -> "Sealed text"; Kind.WIFI -> "Network to share" }, size = 13.sp, color = Grey)
+                            Say(when (k) { Kind.LOGIN -> "Site or app"; Kind.CARD -> "Bank or credit"; Kind.NOTE -> "Sealed text"; Kind.WIFI -> "Network to share"; Kind.CODE -> "Sign-in codes" }, size = 13.sp, color = Grey)
                         }
                     }
                 }
@@ -189,6 +258,16 @@ fun App(model: Model, activity: Activity) {
                 Pill(if (model.busy) "Making…" else "Make it", Modifier.weight(1f), enabled = !model.busy) { model.newKit { kitWords = it; newKitAsk = false } }
             }
         }
+        Panel(addingCode && open, onClose = { addingCode = false }, title = "Add a code") {
+            AddCodeOptions(model, onScan = { scan(ScanFor.CODE) }, onPicture = { picture(ScanFor.CODE) },
+                onType = { addingCode = false; model.startNew(Kind.CODE) }, onImport = { addingCode = false; model.page = "import" })
+        }
+        val nc = model.newCode
+        Panel(nc != null && open, onClose = { model.newCode = null }, title = "New code") { nc?.let { NewCodeSheet(model, it.otp) } }
+        val inc = model.importing
+        Panel(inc != null && open, onClose = { model.importing = null }, title = "Import") { inc?.let { IncomingSheet(model, it, ::brought) } }
+        val sealed = model.sealedImport
+        Panel(sealed != null && open, onClose = { model.sealedImport = null; model.error = null }, title = "Export password") { sealed?.let { SealedSheet(model, it.first, it.second) } }
         val incoming = model.incoming
         Panel(incoming != null && model.state != State.LOCKED, onClose = { model.incoming = null; model.error = null }, title = "Restore backup") {
             var secret by remember(incoming) { mutableStateOf("") }
@@ -202,6 +281,11 @@ fun App(model: Model, activity: Activity) {
             model.error?.let { Spacer(Modifier.height(10.dp)); Say(it, color = Red, size = 14.sp) }
             Spacer(Modifier.height(16.dp))
             Pill(if (model.busy) "Opening…" else "Restore", Modifier.fillMaxWidth(), enabled = secret.isNotEmpty() && !model.busy) { model.restore(secret) {} }
+        }
+
+        // The camera covers everything while it's open.
+        AnimatedVisibility(model.scanning != null && open, enter = fadeIn(), exit = fadeOut()) {
+            model.scanning?.let { p -> Scanner(model, activity as LifecycleOwner, p, onPicture = { picture(p) }) }
         }
 
         // A new kit from Settings covers everything until it's saved.
@@ -222,7 +306,7 @@ fun App(model: Model, activity: Activity) {
 /** The open vault: the two tabs, and the pages over them. */
 @Composable
 private fun Vault(
-    model: Model, activity: Activity, onNew: () -> Unit, onTrash: () -> Unit, onQr: () -> Unit, onHistory: () -> Unit,
+    model: Model, activity: Activity, onNew: () -> Unit, onAddCode: () -> Unit, onPickExport: () -> Unit, onScanTransfer: () -> Unit, onScanForEditor: () -> Unit, onTrash: () -> Unit, onQr: () -> Unit, onHistory: () -> Unit,
     onAutoLock: () -> Unit, onClip: () -> Unit, onChange: () -> Unit, onNewKit: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onEmpty: () -> Unit,
 ) {
     val screen: Screen = when {
@@ -232,8 +316,8 @@ private fun Vault(
         else -> Home
     }
     if (screen is Open) BackHandler { model.openId = null }
-    if (screen is Page) BackHandler { model.page = if (model.page == "trash") "settings" else null }
-    if (screen is Home && model.tab == Tab.GENERATOR) BackHandler { model.tab = Tab.VAULT }
+    if (screen is Page) BackHandler { model.page = if (model.page == "trash" || model.page == "import" && model.tab != Tab.CODES) "settings" else null }
+    if (screen is Home && model.tab != Tab.VAULT) BackHandler { model.tab = Tab.VAULT }
     AnimatedContent(
         screen, label = "page",
         transitionSpec = {
@@ -244,26 +328,32 @@ private fun Vault(
         contentKey = { it },
     ) { s ->
         when (s) {
-            is Edit -> model.editing?.let { Editor(model, it) }
+            is Edit -> model.editing?.let { Editor(model, it, onScan = onScanForEditor) }
             is Open -> model.contents.items.firstOrNull { it.id == s.id }?.let { i ->
-                ItemPage(model, i, onEdit = { model.editing = i }, onDelete = onTrash, onQr = onQr, onHistory = onHistory)
+                // With codes locked, editing an item with a code asks first: the editor shows the code and its key.
+                ItemPage(model, i, activity, onEdit = { if (model.codesLocked && i.otp != null) askCodes(model, activity) else model.editing = i }, onDelete = onTrash, onQr = onQr, onHistory = onHistory)
             }
             is Page -> when (s.name) {
                 "trash" -> TrashPage(model, onEmpty)
+                "import" -> ImportPage(model, onPick = onPickExport, onScan = onScanTransfer)
                 else -> SettingsPage(model, activity, onAutoLock, onClip, onChange, onNewKit, onBackup, onRestore)
             }
             Home -> Box(Modifier.fillMaxSize()) {
                 AnimatedContent(model.tab, label = "tab", transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }) { t ->
-                    if (t == Tab.VAULT) VaultList(model, onNew) else GeneratorPage(model)
+                    when (t) {
+                        Tab.VAULT -> VaultList(model, onNew)
+                        Tab.CODES -> CodesPage(model, activity, onAdd = onAddCode, onImport = { model.page = "import" })
+                        Tab.GENERATOR -> GeneratorPage(model)
+                    }
                 }
-                TabBar(listOf(Tab.VAULT to "Vault", Tab.GENERATOR to "Generator"), listOf(Icons.VAULT, Icons.DICE), model.tab,
+                TabBar(listOf(Tab.VAULT to "Vault", Tab.CODES to "Codes", Tab.GENERATOR to "Generator"), listOf(Icons.VAULT, Icons.DIAL, Icons.DICE), model.tab,
                     Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) { model.tab = it }
             }
         }
     }
 }
 
-private fun depth(s: Screen) = when (s) { Home -> 0; is Page -> if (s.name == "trash") 2 else 1; is Open -> 1; is Edit -> 2 }
+private fun depth(s: Screen) = when (s) { Home -> 0; is Page -> if (s.name == "trash" || s.name == "import") 2 else 1; is Open -> 1; is Edit -> 2 }
 
 @Composable
 private fun ChangePassword(model: Model, done: () -> Unit) {

@@ -1,5 +1,6 @@
 package com.ohansoftwares.ohanpass.ui
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -62,7 +63,7 @@ import kotlin.math.sin
 // OhanPass's own parts, on top of the Ohan kit in Kit.kt.
 
 /** The icon for each kind of item. */
-val Kind.icon get() = when (this) { Kind.LOGIN -> Icons.KEY; Kind.CARD -> Icons.CARD; Kind.NOTE -> Icons.NOTE; Kind.WIFI -> Icons.WIFI }
+val Kind.icon get() = when (this) { Kind.LOGIN -> Icons.KEY; Kind.CARD -> Icons.CARD; Kind.NOTE -> Icons.NOTE; Kind.WIFI -> Icons.WIFI; Kind.CODE -> Icons.DIAL }
 
 /** A site's tile: its monogram in dot-matrix type, the same calm grey for everyone. */
 @Composable
@@ -150,19 +151,20 @@ fun DotSlider(value: Int, range: IntRange, modifier: Modifier = Modifier, label:
     }
 }
 
-/** The two tabs at the bottom, as a floating pill. */
+/** The tabs at the bottom, as a floating pill. */
 @Composable
 fun <T> TabBar(tabs: List<Pair<T, String>>, icons: List<String>, chosen: T, modifier: Modifier = Modifier, onChoose: (T) -> Unit) {
     Row(modifier.clip(CircleShape).background(Card).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         tabs.forEachIndexed { i, (t, name) ->
             val on = t == chosen
             Row(
-                Modifier.press(name) { onChoose(t) }.background(if (on) White else Card, CircleShape).padding(horizontal = 20.dp, vertical = 12.dp),
+                Modifier.press(name) { onChoose(t) }.background(if (on) White else Card, CircleShape).animateContentSize(spring(dampingRatio = 0.8f, stiffness = 600f))
+                    .padding(horizontal = if (on) 20.dp else 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(icons[i], size = 19.dp, color = if (on) Black else Grey)
-                Spacer(Modifier.width(8.dp))
-                Say(name, size = 14.sp, color = if (on) Black else Grey, weight = 500)
+                // Only the chosen tab spells its name, so three tabs fit on a narrow phone.
+                if (on) { Spacer(Modifier.width(8.dp)); Say(name, size = 14.sp, color = Black, weight = 500, lines = 1) }
             }
         }
     }

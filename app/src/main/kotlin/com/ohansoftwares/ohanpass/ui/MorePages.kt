@@ -152,6 +152,14 @@ fun SettingsPage(
             Entry("Clear copied passwords", CLIP_TIMES.firstOrNull { it.first == p.clipSeconds }?.second ?: "", onClick = onClip) { Icon(Icons.ARROW_RIGHT, size = 18.dp, color = Grey) }
         }
         Spacer(Modifier.height(20.dp))
+        Group("2FA codes") {
+            Entry("Codes need their own unlock", "A fingerprint or the master password before they show", onClick = { model.lockCodes(!model.codesLock) }) {
+                Toggle(model.codesLock) { model.lockCodes(it) }
+            }
+            Rule()
+            Entry("Import from another app", "Google Authenticator, Aegis, 2FAS, Bitwarden, Chrome, 1Password, Proton Pass", onClick = { model.page = "import" }) { Icon(Icons.ARROW_RIGHT, size = 18.dp, color = Grey) }
+        }
+        Spacer(Modifier.height(20.dp))
         Group("Master password") {
             Entry("Change master password", null, onClick = onChangePassword) { Icon(Icons.ARROW_RIGHT, size = 18.dp, color = Grey) }
             Rule()

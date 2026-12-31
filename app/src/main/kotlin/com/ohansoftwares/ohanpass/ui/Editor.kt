@@ -27,7 +27,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ohansoftwares.ohanpass.Model
+import androidx.compose.runtime.LaunchedEffect
+import com.ohansoftwares.ohanpass.core.Algo
+import com.ohansoftwares.ohanpass.core.Base32
 import com.ohansoftwares.ohanpass.core.Card
+import com.ohansoftwares.ohanpass.core.Otp
+import com.ohansoftwares.ohanpass.core.OtpType
 import com.ohansoftwares.ohanpass.core.Extra
 import com.ohansoftwares.ohanpass.core.Generator
 import com.ohansoftwares.ohanpass.core.Item
@@ -38,23 +43,43 @@ import com.ohansoftwares.ohanpass.core.host
 
 /** Adding or changing an item, as a full page. Leaving with changes asks first. */
 @Composable
-fun Editor(model: Model, start: Item) {
+fun Editor(model: Model, start: Item, onScan: () -> Unit) {
     var d by remember { mutableStateOf(start) }
+    // The code's key as typed, and its other settings; together they make the item's otp.
+    var key by remember { mutableStateOf(start.otp?.secret.orEmpty()) }
+    var opts by remember { mutableStateOf(start.otp ?: Otp("")) }
+    LaunchedEffect(model.editorCode) { model.editorCode?.let { o -> opts = o; key = o.secret; model.editorCode = null } }
     var hidden by remember { mutableStateOf(start.id.isNotEmpty()) }
     var leaving by remember { mutableStateOf(false) }
     var newTag by remember { mutableStateOf("") }
-    val changed = d != start
     val isNew = start.id.isEmpty()
     // A login with only a website gets the site's name as its title.
-    val title = d.title.ifBlank { if (d.kind == Kind.LOGIN) d.urls.firstOrNull()?.let(::host)?.substringBefore('.')?.replaceFirstChar(Char::uppercase).orEmpty() else if (d.kind == Kind.WIFI) d.ssid else "" }
-    val canSave = title.isNotBlank()
-    fun save() { if (canSave) model.commit(clean(d.copy(title = title.trim()), newTag)) }
+    val title = d.title.ifBlank {
+        when (d.kind) {
+            Kind.LOGIN -> d.urls.firstOrNull()?.let(::host)?.substringBefore('.')?.replaceFirstChar(Char::uppercase).orEmpty()
+            Kind.WIFI -> d.ssid
+            Kind.CODE -> opts.issuer.ifBlank { opts.account }
+            else -> ""
+        }
+    }
+    val coded = d.kind == Kind.LOGIN || d.kind == Kind.CODE
+    val cleanKey = Base32.clean(key)
+    val keyBad = coded && key.isNotBlank() && cleanKey == null
+    val otp = if (!coded || cleanKey == null) null else opts.copy(
+        secret = cleanKey,
+        issuer = if (d.kind == Kind.CODE) title.trim() else opts.issuer.ifBlank { title.trim() },
+        account = if (d.kind == Kind.CODE) opts.account.trim() else opts.account.ifBlank { d.username.trim() },
+    )
+    val final = d.copy(otp = otp)
+    val changed = final != start
+    val canSave = title.isNotBlank() && !keyBad && (otp == null || otp.valid) && (d.kind != Kind.CODE || otp != null)
+    fun save() { if (canSave) model.commit(clean(final.copy(title = title.trim()), newTag)) }
     fun close() { if (changed) leaving = true else model.editing = null }
     BackHandler { close() }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-            Header(if (isNew) "New ${d.kind.label.lowercase()}" else "Edit", onBack = ::close) {
+            Header(if (!isNew) "Edit" else if (d.kind == Kind.CODE) "New code" else "New ${d.kind.label.lowercase()}", onBack = ::close) {
                 RoundButton(Icons.CHECK, "Save", size = 44.dp, on = canSave, enabled = canSave, onClick = ::save)
             }
             Column(
@@ -62,7 +87,7 @@ fun Editor(model: Model, start: Item) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Label("Name")
-                Field(d.title, { d = d.copy(title = it) }, if (title.isNotBlank() && d.title.isBlank()) title else "Name", words = true, autoFocus = isNew, next = true)
+                Field(d.title, { d = d.copy(title = it) }, if (title.isNotBlank() && d.title.isBlank()) title else if (d.kind == Kind.CODE) "Site or app, like GitHub" else "Name", words = true, autoFocus = isNew, next = true)
                 when (d.kind) {
                     Kind.LOGIN -> {
                         Label("Sign in")
@@ -76,6 +101,13 @@ fun Editor(model: Model, start: Item) {
                             }) else null)
                         }
                         Add("Add a website") { d = d.copy(urls = urls + "") }
+                        Label("2FA code (optional)")
+                        CodeFields(key, opts, hidden, onScan, showAccount = false, onKey = { k -> fromLink(k)?.let { opts = it; key = it.secret } ?: run { key = k } }) { opts = it }
+                    }
+                    Kind.CODE -> {
+                        Label("Code")
+                        Field(opts.account, { opts = opts.copy(account = it) }, "Account, like you@mail.com", lead = Icons.PERSON, keyboard = KeyboardType.Email, next = true)
+                        CodeFields(key, opts, hidden, onScan, showAccount = true, onKey = { k -> fromLink(k)?.let { opts = it; key = it.secret; if (d.title.isBlank()) d = d.copy(title = it.issuer) } ?: run { key = k } }) { opts = it }
                     }
                     Kind.CARD -> {
                         Label("Card")
@@ -139,6 +171,43 @@ fun Editor(model: Model, start: Item) {
                 Pill("Keep editing", Modifier.weight(1f), dark = true) { leaving = false }
                 Pill("Discard", Modifier.weight(1f), danger = true) { leaving = false; model.editing = null }
             }
+        }
+    }
+}
+
+private fun fromLink(text: String): Otp? = if (text.trim().startsWith("otpauth://", true)) Otp.fromUri(text) else null
+
+/** A 2FA code's setup key (or a pasted link), a scan button, its live code, and its settings. */
+@Composable
+private fun CodeFields(key: String, opts: Otp, hidden: Boolean, onScan: () -> Unit, showAccount: Boolean, onKey: (String) -> Unit, onOpts: (Otp) -> Unit) {
+    var more by remember { mutableStateOf(opts.type != OtpType.TOTP || opts.algorithm != Algo.SHA1 || opts.digits != 6 || opts.period != 30) }
+    Field(key, onKey, "Setup key or otpauth:// link", lead = Icons.DIAL, secret = true, hidden = hidden && key.isNotEmpty(), mono = true, end = {
+        if (key.isNotEmpty()) { RoundButton(Icons.CLOSE, "Remove the code", size = 36.dp, tint = Raised) { onKey("") }; Spacer(Modifier.width(4.dp)) }
+        RoundButton(Icons.CAMERA, "Scan its QR code", size = 36.dp, tint = Raised, onClick = onScan)
+    })
+    val clean = Base32.clean(key)
+    when {
+        key.isBlank() -> Say(if (showAccount) "Scan the site's QR code, or type the key it shows." else "Scan the QR code the site shows when you turn on two-factor sign-in, and the code lives with this login.",
+            Modifier.padding(horizontal = 10.dp), size = 13.sp, color = Grey)
+        clean == null -> Say("That key isn't right: it's letters A to Z and numbers 2 to 7.", Modifier.padding(horizontal = 10.dp), size = 13.sp, color = Red)
+        else -> {
+            val o = opts.copy(secret = clean)
+            if (o.valid) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Say("Now", Modifier.width(48.dp), size = 13.sp, color = Grey)
+                CodeText(o, rememberClock(), size = 22.sp, showNext = false)
+            }
+        }
+    }
+    if (key.isNotBlank()) {
+        if (!more) Add("Code settings") { more = true }
+        else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Choice(OtpType.entries, opts.type, { when (it) { OtpType.TOTP -> "Time"; OtpType.HOTP -> "Counter"; OtpType.STEAM -> "Steam" } }) { onOpts(opts.copy(type = it)) }
+            if (opts.type != OtpType.STEAM) {
+                Choice(Algo.entries, opts.algorithm, { it.name.replace("SHA", "SHA-") }) { onOpts(opts.copy(algorithm = it)) }
+                Choice(listOf(6, 7, 8), opts.digits, { "$it digits" }) { onOpts(opts.copy(digits = it)) }
+            }
+            if (opts.type == OtpType.HOTP) Field(opts.counter.toString(), { v -> v.filter(Char::isDigit).take(12).toLongOrNull()?.let { onOpts(opts.copy(counter = it)) } }, "Counter", keyboard = KeyboardType.Number, mono = true)
+            else if (opts.type == OtpType.TOTP) Choice(listOf(30, 60), opts.period, { "Every $it s" }) { onOpts(opts.copy(period = it)) }
         }
     }
 }

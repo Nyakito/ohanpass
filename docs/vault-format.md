@@ -57,24 +57,30 @@ Once opened, `contents` is JSON:
 {
   "items": [
     {
-      "id": "24 hex characters", "kind": "LOGIN | CARD | NOTE | WIFI", "title": "GitHub",
+      "id": "24 hex characters", "kind": "LOGIN | CARD | NOTE | WIFI | CODE", "title": "GitHub",
       "username": "", "password": "", "urls": [],
       "cardName": "", "cardNumber": "", "cardExpiry": "", "cardCode": "", "cardPin": "",
       "ssid": "", "wifiSecurity": "WPA | WEP | OPEN", "hiddenNetwork": false,
       "note": "", "extras": [{ "name": "", "value": "", "secret": false }], "tags": [],
       "favourite": false, "created": 0, "modified": 0, "used": 0, "trashed": 0,
-      "history": [{ "password": "", "until": 0 }]
+      "history": [{ "password": "", "until": 0 }],
+      "otp": {
+        "secret": "Base32, upper case, no padding", "type": "TOTP | HOTP | STEAM", "algorithm": "SHA1 | SHA256 | SHA512",
+        "digits": 6, "period": 30, "counter": 0, "issuer": "GitHub", "account": "you@mail.com"
+      }
     }
   ],
   "generated": [{ "password": "", "at": 0 }]
 }
 ```
 
+`otp` is a 2FA code's setup, and is left out when there's none. A login carries its site's code in it; a `CODE` item is a code kept on its own. Codes are made as RFC 6238 (TOTP) and RFC 4226 (HOTP) say; Steam codes are TOTP with SHA-1 every 30 s, written as five characters from `23456789BCDFGHJKMNPQRTVWXY`.
+
 Times are milliseconds since 1970 (UTC). `trashed` is 0 unless the item is in the trash; items there longer than 30 days are removed when the vault opens.
 
 ## Versions
 
-A reader refuses a file whose `version` is newer than it knows. Within a version, readers ignore fields they don't know, so later releases can add fields without breaking older backups.
+A reader refuses a file whose `version` is newer than it knows. Within a version, readers ignore fields they don't know, so later releases can add fields without breaking older backups. (OhanPass 0.1, before codes, can't read a vault that holds a `CODE` item: update it first.)
 
 ## Fingerprint unlock
 

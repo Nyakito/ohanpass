@@ -54,6 +54,10 @@ class Prefs(context: Context, name: String) {
     var passwordAt: Long
         get() = p.getLong("passwordAt", 0)
         set(v) = p.edit().putLong("passwordAt", v).apply()
+    /** Codes ask for a fingerprint or the master password before they show, even in an open vault. */
+    var codesLock: Boolean
+        get() = p.getBoolean("codesLock", false)
+        set(v) = p.edit().putBoolean("codesLock", v).apply()
     /** Set when a new fingerprint made the old key unusable, to explain why it asks for the password. */
     var bioLost: Boolean
         get() = p.getBoolean("bioLost", false)

@@ -7,6 +7,8 @@ import com.ohansoftwares.ohanpass.core.Generated
 import com.ohansoftwares.ohanpass.core.Item
 import com.ohansoftwares.ohanpass.core.Kind
 import com.ohansoftwares.ohanpass.core.OldPassword
+import com.ohansoftwares.ohanpass.core.Otp
+import com.ohansoftwares.ohanpass.core.OtpType
 import com.ohansoftwares.ohanpass.core.Wifi
 
 /**
@@ -23,6 +25,9 @@ object Demo {
                 "card" -> m.openId = "d6"
                 "wifi" -> m.openId = "d8"
                 "generator" -> m.tab = Tab.GENERATOR
+                "codes" -> m.tab = Tab.CODES
+                "code" -> m.openId = "c1"
+                "import" -> m.page = "import"
                 "edit" -> m.editing = m.contents.items.first { it.id == "d2" }
                 else -> m.page = p
             }
@@ -36,14 +41,17 @@ object Demo {
         fun login(id: String, title: String, user: String, pw: String, url: String, used: Int = 0, fav: Boolean = false, tags: List<String> = emptyList(), age: Int = 90) =
             Item(id, Kind.LOGIN, title, username = user, password = pw, urls = listOf(url), favourite = fav, tags = tags,
                 created = now - age * DAY, modified = now - age * DAY / 2, used = if (used > 0) now - used * 3_600_000L else 0)
+        fun code(id: String, o: Otp) = Item(id, Kind.CODE, o.issuer, otp = o, created = now - 60 * DAY, modified = now - 60 * DAY)
         return Contents(
             items = listOf(
                 login("d1", "Amazon", "amani.otieno@mail.com", "Ridge-Velvet-4-Orchid", "amazon.com", used = 30),
                 login("d2", "GitHub", "amani-o", "v7#Qe9!mTz2@Lp4wXc8s", "github.com", used = 2, fav = true, tags = listOf("Work")).copy(
                     history = listOf(OldPassword("amani2019", now - 40 * DAY)),
-                    note = "Two-factor is on. Codes come in Phase 2.",
+                    note = "Recovery codes are in the safe.",
+                    otp = Otp("JBSWY3DPEHPK3PXPKRUGS4ZAMFZAOYLT", issuer = "GitHub", account = "amani-o"),
                 ),
-                login("d3", "Gmail", "amani.otieno@mail.com", "Juniper-Static-Harbor-61", "mail.google.com", used = 5, fav = true),
+                login("d3", "Gmail", "amani.otieno@mail.com", "Juniper-Static-Harbor-61", "mail.google.com", used = 5, fav = true)
+                    .copy(otp = Otp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", issuer = "Google", account = "amani.otieno@mail.com", period = 30)),
                 login("d4", "KRA iTax", "A012345678Z", "Kenya2024", "itax.kra.go.ke", tags = listOf("Money")),
                 login("d5", "Netflix", "amani.otieno@mail.com", "q4!Tr8&wLm2", "netflix.com", used = 48, tags = listOf("Home")),
                 Item("d6", Kind.CARD, "Equity Visa", cardName = "AMANI OTIENO", cardNumber = "4111111111111111", cardExpiry = "08/29", cardCode = "123",
@@ -55,6 +63,12 @@ object Demo {
                 login("d10", "Spotify", "amani-o", "Meadow-Pixel-Tundra-3", "spotify.com", tags = listOf("Home")),
                 login("d11", "Work VPN", "aotieno", "Hx3\$kP9wQz!7Rm", "vpn.ohan.example", tags = listOf("Work")).copy(extras = listOf(Extra("Server", "vpn.ohan.example"), Extra("PIN", "8812", secret = true))),
                 login("d12", "M-Pesa", "0712 345 678", "1234", "mpesa.example", tags = listOf("Money")),
+                login("d5b", "Binance", "amani.otieno@mail.com", "Cobalt-Fern-88-Ripple", "binance.com", tags = listOf("Money"))
+                    .copy(otp = Otp("MFRGGZDFMZTWQ2LKNNWG23TPOBYXEZLT", issuer = "Binance", account = "amani.otieno@mail.com")),
+                code("c1", Otp("ONSWG4TFORXXK4TTMVRXEZLUONSWG4TF", issuer = "Proton", account = "amani@proton.me")),
+                code("c2", Otp("KRUGKIDROVUWG2ZAMJZG653OEBTG66BA", OtpType.STEAM, issuer = "Steam", account = "amani_o")),
+                code("c3", Otp("NBSWY3DPO5XXE3DEEBTXE2LOMQQGC4TF", issuer = "Dropbox", account = "amani.otieno@mail.com")),
+                code("c4", Otp("GAYTEMZUGU3DOOBZGAYTEMZUGU3DOOBZ", OtpType.HOTP, counter = 12, issuer = "Office VPN", account = "aotieno")),
             ),
             generated = listOf(Generated("Ridge-Velvet-4-Orchid", now - 2 * DAY), Generated("q4!Tr8&wLm2", now - 9 * DAY)),
         )

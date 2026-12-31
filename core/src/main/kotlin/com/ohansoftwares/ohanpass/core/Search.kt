@@ -2,7 +2,7 @@ package com.ohansoftwares.ohanpass.core
 
 /**
  * Finds items by any word of their title, username, website, tags, card name,
- * network name, extra field names and notes. Every word typed must match somewhere.
+ * network name, 2FA code's issuer and account, extra field names and notes. Every word typed must match somewhere.
  * Titles that start with the query come first.
  */
 object Search {
@@ -21,6 +21,7 @@ object Search {
         addAll(i.tags)
         i.extras.forEach { add(it.name); if (!it.secret) add(it.value) }
         if (i.kind == Kind.CARD) Card.brand(i.cardNumber)?.let(::add)
+        i.otp?.let { add(it.issuer); add(it.account) }
         add(i.kind.label)
     }.filter(String::isNotEmpty).map(String::lowercase)
 
