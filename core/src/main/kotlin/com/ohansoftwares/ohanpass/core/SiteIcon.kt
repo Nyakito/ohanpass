@@ -10,16 +10,61 @@ import kotlinx.serialization.json.Json
  * which sites you use.
  */
 object SiteIcon {
-    /** The sites a vault's logins are for: "accounts.google.com" and "google.com" are one site. */
-    fun sites(c: Contents): Set<String> = Vault.shelf(c).filter { it.kind == Kind.LOGIN }
-        .flatMap { it.urls }.filterNot { it.startsWith(Fill.APP) }
-        .map { Health.site(host(it)) }.filter(::public).toSet()
+    /** The sites a vault's logins and codes are for: "accounts.google.com" and "google.com" are one site. */
+    fun sites(c: Contents): Set<String> = Vault.shelf(c).mapNotNull(::site).toSet()
 
     /** The app a login is for, from its `androidapp://` address, if it has one. */
     fun app(i: Item): String? = i.urls.firstOrNull { it.startsWith(Fill.APP) }?.removePrefix(Fill.APP)?.trim()?.takeIf(String::isNotEmpty)
 
-    /** The site a login's icon comes from: its first web address. */
-    fun site(i: Item): String? = i.urls.firstOrNull { !it.startsWith(Fill.APP) }?.let { Health.site(host(it)) }?.takeIf(::public)
+    /**
+     * The site an item's icon comes from: a login's first web address, or for a 2FA code (and a
+     * login with only a code) the site its issuer names.
+     */
+    fun site(i: Item): String? = when (i.kind) {
+        Kind.LOGIN -> i.urls.firstOrNull { !it.startsWith(Fill.APP) }?.let { Health.site(host(it)) }?.takeIf(::public)
+            ?: if (app(i) == null) i.otp?.let { issuer(it.issuer.ifBlank { i.title }) } else null
+        Kind.CODE -> if (i.otp?.type == OtpType.STEAM) "steampowered.com" else issuer(i.otp?.issuer?.ifBlank { null } ?: i.title)
+        else -> null
+    }
+
+    /**
+     * The site a code's issuer is: "accounts.google.com" as written, a name OhanPass knows
+     * ("Google", "Steam", "Proton Mail"), or a one-word name as a .com ("Discord" → discord.com).
+     * Null when it can't tell, and the code keeps its letters.
+     */
+    fun issuer(name: String): String? {
+        val n = name.trim().lowercase()
+        if (n.isEmpty()) return null
+        if (' ' !in n && '.' in n) return Health.site(host(n)).takeIf(::public)
+        val words = n.split(Regex("[^a-z0-9]+")).filter(String::isNotEmpty)
+        if (words.isEmpty()) return null
+        val all = words.joinToString("")
+        // Words that say what kind of thing it is, not whose: "Google Account", "Proton Mail".
+        val own = words.filterNot { it in GENERIC }
+        // The whole name first, then each word on its own: "My Steam", "Work GitHub".
+        // A word alone counts only when it's surely a name, not an everyday word ("Wise Owl Bank").
+        val alone = own.filter { it.length >= 5 && it !in WORDS }
+        for (k in (listOf(all, own.joinToString("")) + alone).filter(String::isNotEmpty).distinct()) {
+            ALIASES[k]?.let { return it }
+            Health.TWO_FA.firstOrNull { it.substringBefore('.') == k }?.let { return Health.site(it) }
+        }
+        return if (words.size == 1 && all.length >= 3 && all.any(Char::isLetter)) "$all.com" else null
+    }
+
+    private val WORDS = setOf("crypto", "slack", "gemini", "kraken", "notion", "patreon", "trello", "asana", "heroku", "booking", "shopify")
+
+    private val GENERIC = setOf("account", "accounts", "mail", "email", "login", "sign", "signin", "id", "inc", "llc", "ltd", "the", "app", "2fa", "mfa", "auth", "authenticator")
+
+    /** Names whose site isn't simply the name: the rest are found in [Health]'s list. */
+    private val ALIASES = mapOf(
+        "steam" to "steampowered.com", "proton" to "proton.me", "protonmail" to "proton.me", "protonpass" to "proton.me",
+        "protonvpn" to "proton.me", "twitter" to "x.com", "x" to "x.com", "aws" to "amazon.com", "amazonwebservices" to "amazon.com",
+        "gmail" to "google.com", "youtube" to "youtube.com", "battlenet" to "battle.net", "psn" to "playstation.com",
+        "playstationnetwork" to "playstation.com", "electronicarts" to "ea.com", "zoom" to "zoom.us", "notion" to "notion.so",
+        "twitch" to "twitch.tv", "mega" to "mega.nz", "tutanota" to "tuta.com", "tuta" to "tuta.com", "microsoftaccount" to "microsoft.com",
+        "outlook" to "microsoft.com", "hotmail" to "microsoft.com", "xbox" to "xbox.com", "epic" to "epicgames.com",
+        "1password" to "1password.com", "digitalocean" to "digitalocean.com", "cloudflare" to "cloudflare.com",
+    )
 
     /**
      * A name on the open internet: with a dot, letters in it, not an address on a home or office

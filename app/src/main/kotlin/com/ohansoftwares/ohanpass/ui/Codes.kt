@@ -94,7 +94,7 @@ fun grouped(code: String) = when (code.length) {
  * In the last five seconds the dots turn red. An HOTP code's ring stays full.
  */
 @Composable
-fun Dial(otp: Otp, title: String, clock: State<Long>, modifier: Modifier = Modifier, size: Dp = 60.dp) {
+fun Dial(otp: Otp, title: String, clock: State<Long>, modifier: Modifier = Modifier, size: Dp = 60.dp, picture: androidx.compose.ui.graphics.ImageBitmap? = null) {
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val now = clock.value
@@ -117,7 +117,7 @@ fun Dial(otp: Otp, title: String, clock: State<Long>, modifier: Modifier = Modif
                 drawCircle(color, 1.6.dp.toPx(), Offset(c.x + r * cos(a).toFloat(), c.y + r * sin(a).toFloat()))
             }
         }
-        Tile(title, Kind.CODE, size = size * 0.66f)
+        Tile(title, Kind.CODE, size = size * 0.66f, picture = picture)
     }
 }
 
@@ -211,7 +211,7 @@ private fun CodeRow(model: Model, i: Item, clock: State<Long>) {
                 .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Dial(otp, i.title, clock)
+            Dial(otp, i.title, clock, picture = model.icons.of(i, model.siteIcons))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -236,7 +236,7 @@ fun CodeLine(model: Model, i: Item, activity: Activity) {
     }
     val clock = rememberClock()
     Row(Modifier.fillMaxWidth().press(sink = 0.98f) { model.copyCode(i) }.padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Dial(otp, i.title, clock, size = 48.dp)
+        Dial(otp, i.title, clock, size = 48.dp, picture = model.icons.of(i, model.siteIcons))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Say("2FA code", size = 12.sp, color = Grey, weight = 500)

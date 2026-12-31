@@ -496,7 +496,7 @@ class Model(
             m = c; merged += d.uri
         }
         if (taken > 0 || slots) {
-            contents = m.contents; file = m.file; persist(m.file)
+            contents = m.contents; file = m.file; persist(m.file); fetchIcons()
             note = when {
                 slots -> "The master password was changed on your other phone. Use the new one from now on"
                 else -> "$taken change${if (taken == 1) "" else "s"} from your other phone"
@@ -523,7 +523,7 @@ class Model(
         val (merged, _) = Vault.merge(theirs, contents, now())
         val n = r.with(k, merged)
         key?.wipe(); key = k
-        file = n; contents = merged; persist(n)
+        file = n; contents = merged; persist(n); fetchIcons()
         if (bioOn) bioTurnOff()
         prefs.passwordAt = System.currentTimeMillis()
         joining = null; syncProblem = null

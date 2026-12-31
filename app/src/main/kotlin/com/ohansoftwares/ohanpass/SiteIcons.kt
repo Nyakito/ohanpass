@@ -24,8 +24,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * The pictures on login tiles. A login for an app shows that app's own icon, read from the phone.
- * A login for a website shows the site's icon once "Site icons" is on: each site is asked for its
+ * The pictures on login and code tiles. A login for an app shows that app's own icon, read from the phone.
+ * A login for a website, and a 2FA code for one, shows the site's icon once "Site icons" is on: each site is asked for its
  * own icon over HTTPS, with no cookies and nothing about you, and the icons are kept sealed with the
  * vault key. Off, nothing is downloaded and what was kept is deleted.
  */
@@ -40,8 +40,8 @@ class SiteIcons(private val context: Context, private val scope: CoroutineScope)
 
     /** The picture for a login's tile, or null for its letters. [web] says whether site icons are on. */
     fun of(i: Item, web: Boolean): ImageBitmap? {
-        if (i.kind != Kind.LOGIN) return null
-        SiteIcon.app(i)?.let { pkg -> app(pkg)?.let { return it } }
+        if (i.kind != Kind.LOGIN && i.kind != Kind.CODE) return null
+        if (i.kind == Kind.LOGIN) SiteIcon.app(i)?.let { pkg -> app(pkg)?.let { return it } }
         if (!web) return null
         return SiteIcon.site(i)?.let { shown["web:$it"] }
     }

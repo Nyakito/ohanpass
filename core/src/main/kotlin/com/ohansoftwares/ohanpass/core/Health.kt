@@ -50,7 +50,7 @@ object Health {
     }
 
     /** Sites that let you add an authenticator app (TOTP). Kept short and certain. */
-    private val TWO_FA = setOf(
+    internal val TWO_FA = setOf(
         "google.com", "youtube.com", "gmail.com", "microsoft.com", "live.com", "outlook.com", "office.com", "xbox.com",
         "apple.com", "icloud.com", "amazon.com", "amazon.co.uk", "aws.amazon.com", "facebook.com", "instagram.com", "meta.com",
         "twitter.com", "x.com", "linkedin.com", "github.com", "gitlab.com", "bitbucket.org", "atlassian.com", "dropbox.com",

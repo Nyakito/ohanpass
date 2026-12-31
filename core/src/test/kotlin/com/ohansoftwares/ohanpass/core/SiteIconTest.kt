@@ -62,4 +62,35 @@ class SiteIconTest {
         assertTrue(!SiteIcon.due(icons["github.com"], 10 + 20 * day))
         assertTrue(SiteIcon.due(null, 0))
     }
+
+    private fun code(issuer: String, title: String = issuer) = Item(title, Kind.CODE, title, otp = Otp("JBSWY3DPEHPK3PXP", issuer = issuer), created = 1, modified = 1)
+
+    @Test fun codesGetTheirIssuersSite() {
+        assertEquals("github.com", SiteIcon.site(code("GitHub")))
+        assertEquals("google.com", SiteIcon.site(code("Google Account")))
+        assertEquals("google.com", SiteIcon.site(code("accounts.google.com")))
+        assertEquals("microsoft.com", SiteIcon.site(code("Microsoft account")))
+        assertEquals("proton.me", SiteIcon.site(code("Proton Mail")))
+        assertEquals("steampowered.com", SiteIcon.site(code("Steam")))
+        assertEquals("epicgames.com", SiteIcon.site(code("Epic Games")))
+        assertEquals("steampowered.com", SiteIcon.site(code("My Steam")))
+        assertEquals("github.com", SiteIcon.site(code("Work GitHub")))
+        assertEquals("steampowered.com", SiteIcon.site(code("Anything").let { it.copy(otp = it.otp!!.copy(type = OtpType.STEAM)) }))
+        // A one-word name OhanPass doesn't know is tried as a .com.
+        assertEquals("tradera.com", SiteIcon.site(code("Tradera")))
+        // A code with no issuer goes by its name.
+        assertEquals("discord.com", SiteIcon.site(code("", title = "Discord")))
+        // Names it can't tell, and addresses that aren't on the open internet, keep their letters.
+        assertEquals(null, SiteIcon.site(code("Kenya Revenue Authority")))
+        assertEquals(null, SiteIcon.site(code("192.168.1.1")))
+        assertEquals(null, SiteIcon.site(code("Wise Owl Bank")))
+        assertEquals(null, SiteIcon.site(code("Project X")))
+        assertEquals(null, SiteIcon.site(code("Crypto Club Savings")))
+        assertEquals(null, SiteIcon.site(code("")))
+    }
+
+    @Test fun codesCountAmongTheSites() {
+        val c = Contents(listOf(login("a", "https://github.com"), code("GitHub"), code("Steam"), code("Kenya Revenue Authority")))
+        assertEquals(setOf("github.com", "steampowered.com"), SiteIcon.sites(c))
+    }
 }
