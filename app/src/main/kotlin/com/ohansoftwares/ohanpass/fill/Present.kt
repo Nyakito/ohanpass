@@ -24,7 +24,13 @@ import androidx.autofill.inline.v1.InlineSuggestionUi
 import com.ohansoftwares.ohanpass.FillActivity
 import com.ohansoftwares.ohanpass.HomeActivity
 import com.ohansoftwares.ohanpass.R
+import android.view.View
+import com.ohansoftwares.ohanpass.core.Address
+import com.ohansoftwares.ohanpass.core.Card
+import com.ohansoftwares.ohanpass.core.Checkout
 import com.ohansoftwares.ohanpass.core.Contents
+import com.ohansoftwares.ohanpass.core.Kind
+import com.ohansoftwares.ohanpass.core.Vault
 import com.ohansoftwares.ohanpass.core.Fill
 import com.ohansoftwares.ohanpass.core.Item
 import com.ohansoftwares.ohanpass.core.OtpType
@@ -68,18 +74,22 @@ object Present {
 
     /** One suggestion: [values] go in their fields, or, with [auth], it opens our screen first. */
     @Suppress("DEPRECATION")
-    private fun dataset(c: Context, id: String?, values: List<Pair<AutofillId, String?>>, s: Shown, spec: InlinePresentationSpec?, auth: IntentSender? = null): Dataset {
+    private fun dataset(c: Context, id: String?, texts: List<Pair<AutofillId, String?>>, s: Shown, spec: InlinePresentationSpec?, auth: IntentSender? = null) =
+        filled(c, id, texts.map { (f, v) -> f to v?.let(AutofillValue::forText) }, s, spec, auth)
+
+    @Suppress("DEPRECATION")
+    private fun filled(c: Context, id: String?, values: List<Pair<AutofillId, AutofillValue?>>, s: Shown, spec: InlinePresentationSpec?, auth: IntentSender? = null): Dataset {
         val rv = menu(c, s)
         val ip = inline(c, spec, s)
         val b = if (Build.VERSION.SDK_INT >= 33) {
             val p = Presentations.Builder().setMenuPresentation(rv).apply { if (ip != null) setInlinePresentation(ip) }.build()
             Dataset.Builder(p).also { d ->
-                values.forEach { (f, v) -> d.setField(f, Field.Builder().apply { if (v != null) setValue(AutofillValue.forText(v)) }.build()) }
+                values.forEach { (f, v) -> d.setField(f, Field.Builder().apply { if (v != null) setValue(v) }.build()) }
             }
         } else {
             Dataset.Builder(rv).also { d ->
                 if (ip != null && Build.VERSION.SDK_INT >= 30) d.setInlinePresentation(ip)
-                values.forEach { (f, v) -> d.setValue(f, v?.let(AutofillValue::forText), rv) }
+                values.forEach { (f, v) -> d.setValue(f, v, rv) }
             }
         }
         if (id != null) b.setId(id)
@@ -109,6 +119,38 @@ object Present {
         return dataset(c, "code-" + i.id, f.otp.map { it to code }, Shown("2FA code · ${i.title}", grouped(code)), spec)
     }
 
+    /** What goes in one card or address field: text, a pick from its menu, or a date. */
+    private fun value(t: Target, card: Item?, address: Address?): AutofillValue? = when (t.type) {
+        View.AUTOFILL_TYPE_LIST -> Checkout.option(t.part, card, address, t.options)?.let(AutofillValue::forList)
+        View.AUTOFILL_TYPE_DATE -> if (t.part == Checkout.Part.CARD_EXPIRY) Checkout.date(card)?.let(AutofillValue::forDate) else null
+        else -> Checkout.text(t.part, card, address, t.shape)?.let(AutofillValue::forText)
+    }
+
+    /** The fields a card fills: its own, and on a form with no address, the name. */
+    private fun cardFields(f: Form) = f.card + if (f.place) emptyList() else f.address
+
+    private fun cardShown(i: Item) = Shown(i.title, listOfNotNull(Card.brand(i.cardNumber), Card.masked(i.cardNumber).ifEmpty { null }).joinToString(" "))
+
+    /** A card's number, expiry and code in this form's card fields, once you've confirmed it's you. */
+    fun card(c: Context, f: Form, i: Item): Dataset? {
+        val values = cardFields(f).mapNotNull { t -> value(t, i, null)?.let { t.id to it } }
+        return if (values.isEmpty()) null else filled(c, "card-" + i.id, values, cardShown(i), null)
+    }
+
+    /**
+     * A card on the list: picking it opens OhanPass to check it's you, so a card number is
+     * only handed over once you've used your fingerprint or the master password.
+     */
+    private fun cardAsk(c: Context, f: Form, i: Item, n: Int, spec: InlinePresentationSpec?): Dataset =
+        filled(c, null, cardFields(f).map { it.id to null }, cardShown(i), spec, sender(c, FillActivity.CARD, 100 + n) { putExtra(FillActivity.ITEM, i.id) })
+
+    /** An address in this form's address fields. Null when it has nothing for them. */
+    fun address(c: Context, f: Form, i: Item, spec: InlinePresentationSpec?): Dataset? {
+        val a = i.address ?: return null
+        val values = f.address.mapNotNull { t -> value(t, null, a)?.let { t.id to it } }
+        return if (values.isEmpty()) null else filled(c, "address-" + i.id, values, Shown(i.title, a.short.ifEmpty { a.name }), spec)
+    }
+
     /**
      * Android sends these while OhanPass is in the background; since Android 14 an app must say
      * its own screens may open then, or Android blocks them (the "Save login?" screen was).
@@ -120,9 +162,9 @@ object Present {
         else -> null
     }
 
-    private fun sender(c: Context, mode: String, n: Int): IntentSender =
+    private fun sender(c: Context, mode: String, n: Int, extra: Intent.() -> Unit = {}): IntentSender =
         PendingIntent.getActivity(
-            c, n, Intent(c, FillActivity::class.java).putExtra(FillActivity.MODE, mode),
+            c, n, Intent(c, FillActivity::class.java).putExtra(FillActivity.MODE, mode).apply(extra),
             PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE, mayOpen(),
         ).intentSender
 
@@ -137,8 +179,8 @@ object Present {
     }
 
     /**
-     * The open vault's answer: the logins that belong here, their codes for a code field, and
-     * "Search OhanPass" to pick any other login.
+     * The open vault's answer: your cards and addresses on a checkout, the logins that belong
+     * here, their codes for a code field, and "Search OhanPass" to pick any other login.
      */
     fun open(c: Context, f: Form, contents: Contents, codesLocked: Boolean, req: InlineSuggestionsRequest?): FillResponse {
         val now = System.currentTimeMillis()
@@ -146,6 +188,14 @@ object Present {
         var n = 0
         if (f.otp.isNotEmpty() && !codesLocked) {
             Fill.codes(contents, f.where).filter { it.otp!!.type != OtpType.HOTP }.take(3).forEach { i -> code(c, f, i, now, spec(req, n++))?.let(sets::add) }
+        }
+        if (f.card.isNotEmpty()) {
+            Vault.shelf(contents).filter { it.kind == Kind.CARD && it.cardNumber.isNotEmpty() }.sortedByDescending { it.used }.take(4)
+                .forEach { i -> sets += cardAsk(c, f, i, n, spec(req, n++)) }
+        }
+        if (f.place) {
+            Vault.shelf(contents).filter { it.kind == Kind.ADDRESS }.sortedByDescending { it.used }.take(4)
+                .forEach { i -> address(c, f, i, spec(req, n))?.let { sets += it; n++ } }
         }
         // On a sign-up or change-password form the suggestion comes first; elsewhere after your logins.
         if (f.signup) sets += suggest(c, f, spec(req, n++))

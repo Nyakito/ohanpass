@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ohansoftwares.ohanpass.Model
 import androidx.compose.runtime.LaunchedEffect
+import com.ohansoftwares.ohanpass.core.Address
 import com.ohansoftwares.ohanpass.core.Algo
 import com.ohansoftwares.ohanpass.core.Base32
 import com.ohansoftwares.ohanpass.core.Card
@@ -59,6 +60,7 @@ fun Editor(model: Model, start: Item, onScan: () -> Unit) {
             Kind.LOGIN -> d.urls.firstOrNull()?.let(::host)?.substringBefore('.')?.replaceFirstChar(Char::uppercase).orEmpty()
             Kind.WIFI -> d.ssid
             Kind.CODE -> opts.issuer.ifBlank { opts.account }
+            Kind.ADDRESS -> d.address?.name.orEmpty()
             else -> ""
         }
     }
@@ -87,7 +89,7 @@ fun Editor(model: Model, start: Item, onScan: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Label("Name")
-                Field(d.title, { d = d.copy(title = it) }, if (title.isNotBlank() && d.title.isBlank()) title else if (d.kind == Kind.CODE) "Site or app, like GitHub" else "Name", words = true, autoFocus = isNew, next = true)
+                Field(d.title, { d = d.copy(title = it) }, if (title.isNotBlank() && d.title.isBlank()) title else if (d.kind == Kind.CODE) "Site or app, like GitHub" else if (d.kind == Kind.ADDRESS) "Like Home or Work" else "Name", words = true, autoFocus = isNew, next = true)
                 when (d.kind) {
                     Kind.LOGIN -> {
                         Label("Sign in")
@@ -146,6 +148,25 @@ fun Editor(model: Model, start: Item, onScan: () -> Unit) {
                             Say("Hidden network", Modifier.weight(1f))
                             Toggle(d.hiddenNetwork) { d = d.copy(hiddenNetwork = it) }
                         }
+                    }
+                    Kind.ADDRESS -> {
+                        val a = d.address ?: Address()
+                        fun set(x: Address) { d = d.copy(address = x) }
+                        Label("Who")
+                        Field(a.name, { set(a.copy(name = it)) }, "Full name", lead = Icons.PERSON, words = true, next = true)
+                        Field(a.company, { set(a.copy(company = it)) }, "Company (optional)", words = true, next = true)
+                        Label("Address")
+                        Field(a.street, { set(a.copy(street = it)) }, "Street and number\nFlat, floor or building", lead = Icons.PIN, single = false, words = true)
+                        Field(a.city, { set(a.copy(city = it)) }, "Town or city", words = true, next = true)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Field(a.region, { set(a.copy(region = it)) }, "County or state", Modifier.weight(1f), words = true, next = true)
+                            Field(a.postcode, { set(a.copy(postcode = it.uppercase())) }, "Postcode", Modifier.weight(1f), keyboard = KeyboardType.Ascii, mono = true, next = true)
+                        }
+                        Field(a.country, { set(a.copy(country = it)) }, "Country", lead = Icons.GLOBE, words = true, next = true)
+                        Label("Contact")
+                        Field(a.phone, { set(a.copy(phone = it)) }, "Phone", lead = Icons.PHONE, keyboard = KeyboardType.Phone, mono = true, next = true)
+                        Field(a.email, { set(a.copy(email = it.trim())) }, "Email", lead = Icons.MAIL, keyboard = KeyboardType.Email)
+                        Say("OhanPass offers it on checkout and delivery forms in apps and browsers.", Modifier.padding(start = 10.dp), size = 13.sp, color = Grey)
                     }
                     Kind.NOTE -> {}
                 }
@@ -233,6 +254,7 @@ private fun clean(i: Item, pendingTag: String) = i.copy(
     extras = i.extras.filter { it.name.isNotBlank() || it.value.isNotBlank() },
     tags = if (pendingTag.isNotBlank()) (i.tags + pendingTag.trim()).distinct() else i.tags,
     cardExpiry = if (i.kind == Kind.CARD) Card.expiry(i.cardExpiry) ?: i.cardExpiry else i.cardExpiry,
+    address = i.address?.let { a -> a.copy(name = a.name.trim(), street = a.lines.joinToString("\n"), city = a.city.trim(), region = a.region.trim(), postcode = a.postcode.trim(), country = a.country.trim(), phone = a.phone.trim()) },
 )
 
 @Composable

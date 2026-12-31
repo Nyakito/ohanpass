@@ -5,7 +5,7 @@ An OhanPass vault is one JSON file. It's the same file on the phone (in the app'
 ```json
 {
   "format": "ohanpass",
-  "version": 1,
+  "version": 2,
   "slots": [
     { "kind": "password", "kdf": { … }, "key": { "nonce": "…", "data": "…" } },
     { "kind": "recovery", "kdf": { … }, "key": { "nonce": "…", "data": "…" } }
@@ -57,7 +57,7 @@ Once opened, `contents` is JSON:
 {
   "items": [
     {
-      "id": "24 hex characters", "kind": "LOGIN | CARD | NOTE | WIFI | CODE", "title": "GitHub",
+      "id": "24 hex characters", "kind": "LOGIN | CARD | NOTE | WIFI | CODE | ADDRESS", "title": "GitHub",
       "username": "", "password": "", "urls": [],
       "cardName": "", "cardNumber": "", "cardExpiry": "", "cardCode": "", "cardPin": "",
       "ssid": "", "wifiSecurity": "WPA | WEP | OPEN", "hiddenNetwork": false,
@@ -72,7 +72,11 @@ Once opened, `contents` is JSON:
         "id": "credential ID, base64url", "rpId": "github.com", "rpName": "GitHub",
         "userId": "the site's user handle, base64url", "userName": "you@mail.com", "displayName": "You",
         "key": "PKCS#8 P-256 private key, base64url", "created": 0, "used": 0, "counter": 0
-      }]
+      }],
+      "address": {
+        "name": "", "company": "", "street": "one line per street line", "city": "", "region": "state, county or province",
+        "postcode": "", "country": "", "phone": "", "email": ""
+      }
     }
   ],
   "generated": [{ "password": "", "at": 0 }],
@@ -84,6 +88,8 @@ Once opened, `contents` is JSON:
 `otp` is a 2FA code's setup, and is left out when there's none. A login carries its site's code in it; a `CODE` item is a code kept on its own. Codes are made as RFC 6238 (TOTP) and RFC 4226 (HOTP) say; Steam codes are TOTP with SHA-1 every 30 s, written as five characters from `23456789BCDFGHJKMNPQRTVWXY`.
 
 `passkeys` are a login's WebAuthn passkeys, and the field is left out when there are none. Each is an ES256 (P-256) key pair. Only the private key is kept; the public key is worked out from it. Sign-ins send a signature count of 0, as synced passkeys do, with the backup-eligible and backed-up flags set. A passkey brought in from another app with a `counter` above 0 keeps counting: each sign-in sends the larger of `counter` + 1 and the time in seconds, and stores it, because a site that has seen a count may refuse a lower one. Merging keeps the higher `counter`.
+
+`address` belongs to an `ADDRESS` item, and is left out on other kinds.
 
 Times are milliseconds since 1970 (UTC). `trashed` is 0 unless the item is in the trash; items there longer than 30 days are removed when the vault opens.
 
@@ -104,7 +110,12 @@ The slots are outside the sealed contents, so `vouch` in the contents names them
 
 ## Versions
 
-A reader refuses a file whose `version` is newer than it knows. Within a version, readers ignore fields they don't know, so later releases can add fields without breaking older backups. (OhanPass 0.1, before codes, can't read a vault that holds a `CODE` item: update it first. OhanPass 0.2 and older read a vault with passkeys but drop them the next time they save it, so restore a backup with passkeys only on 0.3 or newer. OhanPass 0.3 and older drop `deleted` and `vouch` when they save: don't sync with them.)
+A reader refuses a file whose `version` is newer than it knows. Within a version, readers ignore fields they don't know, so later releases can add fields without breaking older backups. A new `kind` needs a new version, because a reader can't skip a kind it doesn't know. Writers always write the newest version.
+
+- **2** (OhanPass 0.5): adds `ADDRESS` items. OhanPass 0.4 and older refuse it, saying the file is from a newer OhanPass, so update every phone before syncing or restoring.
+- **1** (OhanPass 0.1 to 0.4).
+
+Older notes on version 1: OhanPass 0.1, before codes, can't read a vault that holds a `CODE` item: update it first. OhanPass 0.2 and older read a vault with passkeys but drop them the next time they save it, so restore a backup with passkeys only on 0.3 or newer. OhanPass 0.3 and older drop `deleted` and `vouch` when they save: don't sync with them.
 
 ## Fingerprint unlock
 

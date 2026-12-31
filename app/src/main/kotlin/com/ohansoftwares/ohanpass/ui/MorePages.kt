@@ -197,6 +197,26 @@ fun SettingsPage(
 ) {
     val p = model.prefs
     val context = LocalContext.current
+    // Away while the mail app is open, so the vault doesn't lock under it; back when it closes.
+    val mailer = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { model.away = false }
+    var mailing by remember { mutableStateOf<android.content.Intent?>(null) }
+    var mailApps by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    fun send(i: android.content.Intent) {
+        mailing = null
+        model.away = true
+        runCatching { mailer.launch(i) }.onFailure { model.away = false; model.note = "No app on this phone can send it" }
+    }
+    /** One mail app: straight to it. More: you pick. None: any app that takes a file. */
+    fun mail() {
+        val bytes = model.backupBytes() ?: return
+        val i = runCatching { com.ohansoftwares.ohanpass.Files.mail(context, model.backupName(), bytes) }.getOrElse { model.note = "Couldn't make the backup"; return }
+        val apps = com.ohansoftwares.ohanpass.Files.mailApps(context, i)
+        when (apps.size) {
+            0 -> send(android.content.Intent.createChooser(i, "Send the backup"))
+            1 -> send(android.content.Intent(i).setPackage(apps[0].first))
+            else -> { mailApps = apps; mailing = i }
+        }
+    }
     var screenOff by remember { mutableStateOf(p.lockOnScreenOff) }
     var name by remember { mutableStateOf(AppName.current(context)) }
     var naming by remember { mutableStateOf(false) }
@@ -241,6 +261,8 @@ fun SettingsPage(
                 SettingsGroup("Backup") {
                     Setting(Icons.DOWNLOAD, "Back up the vault", "One sealed .ohanpass file", onClick = onBackup)
                     Rule()
+                    Setting(Icons.MAIL, "Email a backup", "The sealed file, sent to yourself from your mail app", onClick = ::mail)
+                    Rule()
                     Setting(Icons.UPLOAD, "Restore from a backup", "Adds what's missing; keeps the newest of each", onClick = onRestore)
                 }
                 SettingsGroup("Sync") {
@@ -267,7 +289,7 @@ fun SettingsPage(
         Panel(model.joining != null, onClose = { model.dontJoin(); joinPassword = ""; model.error = null }, title = "Another vault is in that folder") {
             Say("It was made on another phone. To sync with it, join it: what's in this phone's vault goes into it, and from then on this phone opens with that vault's master password and Emergency Kit. This phone's own password and kit stop working, and fingerprint unlock needs turning on again.", size = 14.sp, color = Grey)
             Spacer(Modifier.height(16.dp))
-            Field(joinPassword, { joinPassword = it; model.error = null }, "That vault's master password", secret = true, hidden = true, mono = true,
+            Field(joinPassword, { joinPassword = it; model.error = null }, "That vault's master password", secret = true, hidden = true, peek = true, mono = true,
                 onDone = { if (joinPassword.isNotEmpty()) model.join(joinPassword) { joinPassword = "" } })
             model.error?.let { Spacer(Modifier.height(8.dp)); Say(it, color = Red, size = 14.sp) }
             Spacer(Modifier.height(16.dp))
@@ -285,6 +307,16 @@ fun SettingsPage(
                     Entry(n.label, onClick = { AppName.choose(context, n); name = n; naming = false; model.note = "${n.label.trim()} when you leave the app" }) {
                         if (n === name) Icon(Icons.CHECK, size = 20.dp)
                     }
+                }
+            }
+        }
+        Panel(mailing != null, onClose = { mailing = null }, title = "Email a backup") {
+            Say("Pick your mail app, then send it to yourself. The file is sealed: it opens only with your master password or Emergency Kit.", size = 14.sp, color = Grey)
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.fillMaxWidth().card(24.dp, Raised)) {
+                mailApps.forEachIndexed { n, (pkg, label) ->
+                    if (n > 0) Rule()
+                    Entry(label, onClick = { mailing?.let { send(android.content.Intent(it).setPackage(pkg)) } }) { Icon(Icons.MAIL, size = 20.dp, color = Grey) }
                 }
             }
         }
@@ -315,7 +347,7 @@ private fun About(model: Model) {
     }
     Spacer(Modifier.height(10.dp))
     Column(Modifier.fillMaxWidth().card(24.dp)) {
-        Setting(SHIELD_OK, "Privacy", "Sealed with AES-256-GCM under a key from your master password (Argon2id). It stays on this phone unless you save a backup or turn on sync, and then only sealed. OhanPass has no servers. No ads, no tracking.")
+        Setting(SHIELD_OK, "Privacy", "Sealed with AES-256-GCM under a key from your master password (Argon2id). It stays on this phone unless you save or email a backup or turn on sync, and then only sealed. OhanPass has no servers. No ads, no tracking.")
         Rule()
         Setting(SOURCE, "Source code", "Free and open, GPL-3.0", onClick = { open(repo) })
         Rule()

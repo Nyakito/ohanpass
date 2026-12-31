@@ -24,6 +24,7 @@ object Demo {
                 "item" -> m.openId = "d2"
                 "card" -> m.openId = "d6"
                 "wifi" -> m.openId = "d8"
+                "address" -> m.openId = "dhome"
                 "generator" -> m.tab = Tab.GENERATOR
                 "codes" -> m.tab = Tab.CODES
                 "code" -> m.openId = "c1"
@@ -54,6 +55,7 @@ object Demo {
                     .copy(otp = Otp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", issuer = "Google", account = "amani.otieno@mail.com", period = 30)),
                 login("d4", "KRA iTax", "A012345678Z", "Kenya2024", "itax.kra.go.ke", tags = listOf("Money")),
                 login("d5", "Netflix", "amani.otieno@mail.com", "q4!Tr8&wLm2", "netflix.com", used = 48, tags = listOf("Home")),
+                Item("dhome", Kind.ADDRESS, "Home", address = com.ohansoftwares.ohanpass.core.Address(name = "Amani Otieno", street = "12 Kenyatta Avenue\nFlat 4", city = "Nairobi", postcode = "00100", country = "Kenya", phone = "+254 700 000000", email = "amani@example.com"), created = 1, modified = 1),
                 Item("d6", Kind.CARD, "Equity Visa", cardName = "AMANI OTIENO", cardNumber = "4111111111111111", cardExpiry = "08/29", cardCode = "123",
                     cardPin = "4471", favourite = true, tags = listOf("Money"), created = now - 200 * DAY, modified = now - 200 * DAY, used = now - 26 * 3_600_000L),
                 Item("d7", Kind.NOTE, "Locker code", note = "Gym locker 14\nCode 2-7-1-9\nSpare key with Wanjiru", created = now - 10 * DAY, modified = now - 10 * DAY),

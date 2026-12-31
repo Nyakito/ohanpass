@@ -63,7 +63,7 @@ import kotlin.math.sin
 // OhanPass's own parts, on top of the Ohan kit in Kit.kt.
 
 /** The icon for each kind of item. */
-val Kind.icon get() = when (this) { Kind.LOGIN -> Icons.KEY; Kind.CARD -> Icons.CARD; Kind.NOTE -> Icons.NOTE; Kind.WIFI -> Icons.WIFI; Kind.CODE -> Icons.DIAL }
+val Kind.icon get() = when (this) { Kind.LOGIN -> Icons.KEY; Kind.CARD -> Icons.CARD; Kind.NOTE -> Icons.NOTE; Kind.WIFI -> Icons.WIFI; Kind.CODE -> Icons.DIAL; Kind.ADDRESS -> Icons.PIN }
 
 /** A site's tile: its monogram in dot-matrix type, the same calm grey for everyone. */
 @Composable

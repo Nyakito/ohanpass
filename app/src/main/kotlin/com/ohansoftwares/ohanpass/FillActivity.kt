@@ -20,6 +20,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.ohansoftwares.ohanpass.core.Fill
 import com.ohansoftwares.ohanpass.core.Item
 import com.ohansoftwares.ohanpass.fill.Present
@@ -32,7 +34,7 @@ import com.ohansoftwares.ohanpass.ui.Lock
 
 /**
  * What autofill opens: the lock screen when the vault is locked, a list to pick a login from,
- * or the question whether to save a sign-in. It answers Android and closes.
+ * a check that it's you before a card fills, or the question whether to save a sign-in. It answers Android and closes.
  */
 class FillActivity : ComponentActivity() {
     companion object {
@@ -41,6 +43,10 @@ class FillActivity : ComponentActivity() {
         const val PICK = "pick"
         const val SAVE = "save"
         const val SUGGEST = "suggest"
+        const val CARD = "card"
+        const val ITEM = "item"
+        /** A check this recent (an unlock included) is enough to fill a card. */
+        private const val FRESH = 30_000L
         const val PKG = "pkg"
         const val DOMAIN = "domain"
         const val BROWSER = "browser"
@@ -78,6 +84,19 @@ class FillActivity : ComponentActivity() {
                     // Just unlocked: answer with what's here (logins, a suggested password, search).
                     mode == UNLOCK -> androidx.compose.runtime.LaunchedEffect(Unit) {
                         reply(Present.open(this@FillActivity, form, model.contents, model.codesLocked, inline))
+                    }
+                    mode == CARD -> {
+                        val card = model.contents.items.firstOrNull { it.id == intent.getStringExtra(ITEM) && !it.inTrash }
+                        var checked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                        when {
+                            card == null -> androidx.compose.runtime.LaunchedEffect(Unit) { finish() }
+                            checked || System.currentTimeMillis() - model.verifiedAt < FRESH -> androidx.compose.runtime.LaunchedEffect(Unit) {
+                                val d = Present.card(this@FillActivity, form, card) ?: return@LaunchedEffect finish()
+                                model.usedItem(card.id)
+                                reply(d)
+                            }
+                            else -> com.ohansoftwares.ohanpass.ui.KeyCheck(model, this@FillActivity, "Fill ${card.title}", onOk = { checked = true }, onCancel = { finish() }, why = "Your card number goes into the form only after OhanPass checks it's you.")
+                        }
                     }
                     else -> FillPicker(model, form, onPick = { pick(form, it, mode) }, onClose = { finish() })
                 }

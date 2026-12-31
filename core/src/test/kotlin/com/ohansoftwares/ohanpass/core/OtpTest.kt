@@ -164,7 +164,7 @@ class OtpTest {
             {"type":3,"name":"Visa","card":{"cardholderName":"Me","number":"4111 1111 1111 1111","expMonth":"8","expYear":"2029","code":"123"}},
             {"type":4,"name":"Me","identity":{}}]}""".toByteArray())
         assertEquals("Bitwarden", h.source)
-        assertEquals(4, h.items.size); assertEquals(1, h.skipped)
+        assertEquals(5, h.items.size); assertEquals(0, h.skipped); assertEquals(Kind.ADDRESS, h.items[4].kind)
         val gh = h.items[0]
         assertEquals(Kind.LOGIN, gh.kind); assertEquals("GitHub", gh.otp!!.issuer); assertEquals("me", gh.otp!!.account); assertEquals(listOf("Work"), gh.tags)
         assertEquals(OtpType.STEAM, h.items[1].otp!!.type)

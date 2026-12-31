@@ -65,16 +65,20 @@ data class VaultFile(
     fun read(vaultKey: ByteArray): Contents =
         json.decodeFromString(Contents.serializer(), Aes.open(vaultKey, contents, CONTENTS_AAD).decodeToString())
 
-    /** The same slots around new contents. */
-    fun with(vaultKey: ByteArray, c: Contents) = copy(contents = seal(vaultKey, c))
+    /** The same slots around new contents, written as this version: older readers then refuse it rather than misread it. */
+    fun with(vaultKey: ByteArray, c: Contents) = copy(version = VERSION, contents = seal(vaultKey, c))
 
     /** A new or replaced slot. */
     fun withSlot(vaultKey: ByteArray, kind: String, secret: ByteArray, kdf: Kdf) =
-        copy(slots = slots.filter { it.kind != kind } + makeSlot(vaultKey, kind, secret, kdf))
+        copy(version = VERSION, slots = slots.filter { it.kind != kind } + makeSlot(vaultKey, kind, secret, kdf))
 
     companion object {
         const val FORMAT = "ohanpass"
-        const val VERSION = 1
+        /**
+         * 2 since OhanPass 0.5, which added addresses: OhanPass 0.4 can't read a kind it doesn't
+         * know, and took such a sync file for a damaged one. A new kind means a new version.
+         */
+        const val VERSION = 2
         const val PASSWORD = "password"
         const val RECOVERY = "recovery"
         private const val CONTENTS_AAD = "ohanpass/1/contents"

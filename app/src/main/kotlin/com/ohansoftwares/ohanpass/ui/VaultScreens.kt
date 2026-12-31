@@ -134,7 +134,7 @@ private fun ItemRow(model: Model, i: Item) {
     }
 }
 
-fun secretName(i: Item) = when (i.kind) { Kind.CARD -> "Card number"; Kind.NOTE -> "Note"; Kind.CODE -> "Code"; else -> "Password" }
+fun secretName(i: Item) = when (i.kind) { Kind.CARD -> "Card number"; Kind.ADDRESS -> "Address"; Kind.NOTE -> "Note"; Kind.CODE -> "Code"; else -> "Password" }
 
 // ---------- One item ----------
 
@@ -183,6 +183,17 @@ fun ItemPage(model: Model, i: Item, activity: android.app.Activity, onEdit: () -
                 FieldRow("Security", i.wifiSecurity.label + if (i.hiddenNetwork) " · hidden" else "")
             }
             Kind.NOTE -> Group(null) { FieldRow("Note", i.note, lines = Int.MAX_VALUE, onCopy = copy("Note", i.note)) }
+            Kind.ADDRESS -> Group(null) {
+                val a = i.address ?: com.ohansoftwares.ohanpass.core.Address()
+                // Each row on its own, so any one of them can be copied into a form autofill doesn't reach.
+                val rows = listOf("Name" to a.name, "Company" to a.company).filter { it.second.isNotBlank() } +
+                    listOf("Address" to (a.lines + listOf(listOf(a.city, a.region, a.postcode).filter(String::isNotBlank).joinToString(" "), a.country)).filter(String::isNotBlank).joinToString("\n")).filter { it.second.isNotBlank() } +
+                    listOf("Phone" to a.phone, "Email" to a.email).filter { it.second.isNotBlank() }
+                rows.forEachIndexed { n, (label, v) ->
+                    if (n > 0) Rule()
+                    FieldRow(label, v, lines = Int.MAX_VALUE, mono = label == "Phone", onCopy = copy(label, v, secret = false))
+                }
+            }
         }
         if (i.kind == Kind.WIFI) {
             Spacer(Modifier.height(12.dp))

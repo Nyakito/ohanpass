@@ -144,7 +144,7 @@ object Import {
 
     // ---------- Passwords ----------
 
-    /** Bitwarden's unencrypted JSON export: logins (with their codes), notes and cards. */
+    /** Bitwarden's unencrypted JSON export: logins (with their codes and passkeys), notes, cards and identities. */
     private fun bitwarden(root: JsonObject): Haul {
         val folders = (root["folders"] as? JsonArray).orEmpty().map { it.jsonObject }.associate { it.str("id") to it.str("name") }
         val items = mutableListOf<Item>(); var skipped = 0
@@ -166,6 +166,19 @@ object Import {
                     val m = c.str("expMonth").padStart(2, '0'); val y = c.str("expYear").takeLast(2)
                     base.copy(kind = Kind.CARD, cardName = c.str("cardholderName").uppercase(), cardNumber = Card.digits(c.str("number")),
                         cardExpiry = if (c.str("expMonth").isNotBlank() && y.isNotBlank()) "$m/$y" else "", cardCode = c.str("code"))
+                }
+                4 -> {
+                    val d = b.obj("identity") ?: JsonObject(emptyMap())
+                    val name = listOf("firstName", "middleName", "lastName").map { d.str(it) }.filter(String::isNotBlank).joinToString(" ")
+                    // What isn't an address stays with it, hidden like a password.
+                    val ids = listOf("ssn" to "National ID", "passportNumber" to "Passport", "licenseNumber" to "Licence", "username" to "Username")
+                        .mapNotNull { (k, label) -> d.str(k).takeIf(String::isNotBlank)?.let { Extra(label, it, secret = k != "username") } }
+                    base.copy(kind = Kind.ADDRESS, extras = base.extras + ids, address = Address(
+                        name = name, company = d.str("company"),
+                        street = listOf("address1", "address2", "address3").map { d.str(it) }.filter(String::isNotBlank).joinToString("\n"),
+                        city = d.str("city"), region = d.str("state"), postcode = d.str("postalCode"), country = d.str("country"),
+                        phone = d.str("phone"), email = d.str("email"),
+                    ))
                 }
                 else -> { skipped++; continue }
             }

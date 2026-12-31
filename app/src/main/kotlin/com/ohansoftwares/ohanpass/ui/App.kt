@@ -224,7 +224,7 @@ fun App(model: Model, activity: Activity) {
                             Icon(k.icon, size = 26.dp)
                             Spacer(Modifier.height(18.dp))
                             Say(k.label, size = 16.sp, weight = 500)
-                            Say(when (k) { Kind.LOGIN -> "Site or app"; Kind.CARD -> "Bank or credit"; Kind.NOTE -> "Sealed text"; Kind.WIFI -> "Network to share"; Kind.CODE -> "Sign-in codes" }, size = 13.sp, color = Grey)
+                            Say(when (k) { Kind.LOGIN -> "Site or app"; Kind.CARD -> "Bank or credit"; Kind.NOTE -> "Sealed text"; Kind.WIFI -> "Network to share"; Kind.CODE -> "Sign-in codes"; Kind.ADDRESS -> "For checkouts" }, size = 13.sp, color = Grey)
                         }
                     }
                 }
@@ -292,7 +292,7 @@ fun App(model: Model, activity: Activity) {
                 color = Grey,
             )
             Spacer(Modifier.height(16.dp))
-            Field(secret, { secret = it; model.error = null }, "Master password or kit words", secret = true, hidden = true, mono = true, onDone = { model.restore(secret) {} })
+            Field(secret, { secret = it; model.error = null }, "Master password or kit words", secret = true, hidden = true, peek = true, mono = true, onDone = { model.restore(secret) {} })
             model.error?.let { Spacer(Modifier.height(10.dp)); Say(it, color = Red, size = 14.sp) }
             Spacer(Modifier.height(16.dp))
             Pill(if (model.busy) "Opening…" else "Restore", Modifier.fillMaxWidth(), enabled = secret.isNotEmpty() && !model.busy) { model.restore(secret) {} }
@@ -382,12 +382,12 @@ private fun ChangePassword(model: Model, done: () -> Unit) {
     val s = remember(new) { com.ohansoftwares.ohanpass.core.Strength.check(new) }
     val ok = old.isNotEmpty() && s.bits >= 40 && new == again && !model.busy
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Field(old, { old = it; model.error = null }, "Current master password", secret = true, hidden = true, mono = true, next = true)
-        Field(new, { new = it }, "New master password", secret = true, hidden = true, mono = true, next = true)
+        Field(old, { old = it; model.error = null }, "Current master password", secret = true, hidden = true, peek = true, mono = true, next = true)
+        Field(new, { new = it }, "New master password", secret = true, hidden = true, peek = true, mono = true, next = true)
         if (new.isNotEmpty()) Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             StrengthDots(s.bits, Modifier.weight(1f), count = 18); Spacer(Modifier.padding(6.dp)); Say(s.label, size = 13.sp, color = Grey)
         }
-        Field(again, { again = it }, "New one again", secret = true, hidden = true, mono = true, onDone = { if (ok) model.changePassword(old, new, done) })
+        Field(again, { again = it }, "New one again", secret = true, hidden = true, peek = true, mono = true, onDone = { if (ok) model.changePassword(old, new, done) })
         model.error?.let { Say(it, color = Red, size = 14.sp) }
         Spacer(Modifier.height(6.dp))
         Pill(if (model.busy) "Saving…" else "Change", Modifier.fillMaxWidth(), enabled = ok) { model.changePassword(old, new, done) }

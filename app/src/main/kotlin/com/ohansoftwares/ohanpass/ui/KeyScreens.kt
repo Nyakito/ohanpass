@@ -51,9 +51,9 @@ fun KeySave(site: String, account: String, home: Item?, onSave: () -> Unit, onCa
     }
 }
 
-/** With the vault already open: a fingerprint or the master password, so a passkey is only used by you. */
+/** With the vault already open: a fingerprint or the master password, so a passkey or a card is only used by you. */
 @Composable
-fun KeyCheck(model: Model, activity: Activity, title: String, onOk: () -> Unit, onCancel: () -> Unit) {
+fun KeyCheck(model: Model, activity: Activity, title: String, onOk: () -> Unit, onCancel: () -> Unit, why: String = "A passkey signs you in, so OhanPass checks first.") {
     BackHandler(onBack = onCancel)
     var pw by remember { mutableStateOf("") }
     val bio = Bio.available(activity) && model.bioOn
@@ -64,10 +64,10 @@ fun KeyCheck(model: Model, activity: Activity, title: String, onOk: () -> Unit, 
         Spacer(Modifier.height(24.dp))
         DotText("Is it you?", size = 26.sp)
         Spacer(Modifier.height(8.dp))
-        Say("A passkey signs you in, so OhanPass checks first.", color = Grey, align = TextAlign.Center)
+        Say(why, color = Grey, align = TextAlign.Center)
         Spacer(Modifier.height(24.dp))
         if (bio) { Pill("Use fingerprint", Modifier.fillMaxWidth()) { ask() }; Spacer(Modifier.height(12.dp)) }
-        Field(pw, { pw = it; model.error = null }, "Master password", secret = true, hidden = true, mono = true, onDone = { if (pw.isNotEmpty()) model.checkPassword(pw, onOk) })
+        Field(pw, { pw = it; model.error = null }, "Master password", secret = true, hidden = true, peek = true, mono = true, onDone = { if (pw.isNotEmpty()) model.checkPassword(pw, onOk) })
         model.error?.let { Spacer(Modifier.height(10.dp)); Say(it, color = Red, size = 14.sp) }
         Spacer(Modifier.height(12.dp))
         Pill(if (model.busy) "Checking…" else "Continue", Modifier.fillMaxWidth(), dark = bio, enabled = pw.isNotEmpty() && !model.busy) { model.checkPassword(pw, onOk) }

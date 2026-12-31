@@ -149,7 +149,7 @@ private fun ConfirmPassword(password: String, busy: Boolean, onBack: () -> Unit,
     Spacer(Modifier.height(10.dp))
     Say("So a typo doesn't lock you out.", color = Grey)
     Spacer(Modifier.height(24.dp))
-    Field(again, { again = it }, "Master password", secret = true, hidden = true, mono = true, autoFocus = true, onDone = { if (match) onDone() })
+    Field(again, { again = it }, "Master password", secret = true, hidden = true, peek = true, mono = true, autoFocus = true, onDone = { if (match) onDone() })
     if (again.isNotEmpty() && !match && again.length >= password.length) { Spacer(Modifier.height(10.dp)); Say("They don't match", Modifier.padding(horizontal = 6.dp), color = Red, size = 14.sp) }
     Spacer(Modifier.height(24.dp))
     Pill("Make my vault", Modifier.fillMaxWidth(), enabled = match, onClick = onDone)
@@ -234,7 +234,7 @@ fun Lock(model: Model, activity: Activity) {
             }, color = Grey)
             Spacer(Modifier.height(24.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Field(pw, { pw = it; model.error = null }, "Master password", Modifier.weight(1f), secret = true, hidden = true, mono = true, autoFocus = !model.bioOn || model.passwordDue, onDone = { if (pw.isNotEmpty()) model.unlock(pw) }, end = {
+                Field(pw, { pw = it; model.error = null }, "Master password", Modifier.weight(1f), secret = true, hidden = true, peek = true, mono = true, autoFocus = !model.bioOn || model.passwordDue, onDone = { if (pw.isNotEmpty()) model.unlock(pw) }, end = {
                     RoundButton(Icons.ARROW_RIGHT, "Unlock", size = 40.dp, on = pw.isNotEmpty(), enabled = pw.isNotEmpty() && !model.busy) { model.unlock(pw) }
                 })
                 if (model.bioOn && !model.passwordDue) { Spacer(Modifier.width(10.dp)); RoundButton(Icons.FINGER, "Use fingerprint", size = 56.dp, onClick = ::bio) }
@@ -268,7 +268,7 @@ fun NewPassword(model: Model) {
         var again by remember { mutableStateOf("") }
         Say("Type it once more", size = 28.sp, weight = 500)
         Spacer(Modifier.height(24.dp))
-        Field(again, { again = it }, "New master password", secret = true, hidden = true, mono = true, autoFocus = true, onDone = { if (again == c) model.setNewPassword(c) })
+        Field(again, { again = it }, "New master password", secret = true, hidden = true, peek = true, mono = true, autoFocus = true, onDone = { if (again == c) model.setNewPassword(c) })
         Spacer(Modifier.height(24.dp))
         Pill(if (model.busy) "Saving…" else "Save", Modifier.fillMaxWidth(), enabled = again == c && !model.busy) { model.setNewPassword(c) }
     }

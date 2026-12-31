@@ -342,15 +342,23 @@ fun BoxScope.Panel(open: Boolean, onClose: () -> Unit, title: String? = null, co
 /**
  * A text field: white text on raised grey, red cursor.
  * A [secret] field keeps the keyboard from learning or suggesting what's typed, and
- * shows dots while [hidden]. [mono] sets it in fixed-width figures, for passwords and numbers.
+ * shows dots while [hidden]. With [peek] an eye button shows what's typed, until it's tapped again.
+ * [mono] sets it in fixed-width figures, for passwords and numbers.
  */
 @Composable
 fun Field(
     value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text,
     lead: String? = null, single: Boolean = true, onDone: (() -> Unit)? = null, autoFocus: Boolean = false,
     secret: Boolean = false, hidden: Boolean = false, mono: Boolean = false, words: Boolean = false, next: Boolean = false,
-    end: (@Composable RowScope.() -> Unit)? = null,
+    peek: Boolean = false, end: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    if (peek) {
+        var shown by remember { mutableStateOf(false) }
+        return Field(value, onChange, hint, modifier, keyboard, lead, single, onDone, autoFocus, secret, hidden && !shown, mono, words, next) {
+            RoundButton(if (shown) Icons.EYE_OFF else Icons.EYE, if (shown) "Hide" else "Show", size = 40.dp, tint = Raised) { shown = !shown }
+            if (end != null) { Spacer(Modifier.width(4.dp)); end() }
+        }
+    }
     // With autoFocus the keyboard comes up with the text selected, so typing replaces it.
     var tfv by remember { mutableStateOf(TextFieldValue(value, if (autoFocus) TextRange(0, value.length) else TextRange(value.length))) }
     if (tfv.text != value) tfv = TextFieldValue(value, TextRange(value.length))

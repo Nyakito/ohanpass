@@ -196,6 +196,7 @@ object Vault {
         Kind.NOTE -> a.title.equals(b.title, true) && a.note == b.note
         Kind.WIFI -> a.ssid == b.ssid && a.password == b.password
         Kind.CODE -> false
+        Kind.ADDRESS -> a.title.equals(b.title, true) && a.address == b.address
     }
 
     private fun change(c: Contents, id: String, f: (Item) -> Item) = c.copy(items = c.items.map { if (it.id == id) f(it) else it })

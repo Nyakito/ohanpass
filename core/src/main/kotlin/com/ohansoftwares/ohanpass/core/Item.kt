@@ -3,11 +3,37 @@ package com.ohansoftwares.ohanpass.core
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class Kind(val label: String) { LOGIN("Login"), CARD("Card"), NOTE("Note"), WIFI("Wi-Fi"), CODE("2FA code") }
+enum class Kind(val label: String) { LOGIN("Login"), CARD("Card"), NOTE("Note"), WIFI("Wi-Fi"), CODE("2FA code"), ADDRESS("Address") }
 
 /** An extra field you add yourself, such as a PIN or a security answer. */
 @Serializable
 data class Extra(val name: String, val value: String, val secret: Boolean = false)
+
+/** Where you live or get things sent, with the name, phone and email a checkout asks for. */
+@Serializable
+data class Address(
+    val name: String = "",
+    val company: String = "",
+    /** The street lines, one per line: house and street, then flat or building. */
+    val street: String = "",
+    val city: String = "",
+    /** State, county or province. */
+    val region: String = "",
+    val postcode: String = "",
+    val country: String = "",
+    val phone: String = "",
+    val email: String = "",
+) {
+    val lines get() = street.lines().map(String::trim).filter(String::isNotEmpty)
+    /** "Amani Otieno" → "Amani"; the family name is the last word. */
+    val given get() = name.trim().substringBeforeLast(' ', name.trim())
+    val family get() = name.trim().let { if (' ' in it) it.substringAfterLast(' ') else "" }
+    /** One line for a list: "12 Kenyatta Ave, Nairobi". */
+    val short get() = (lines.take(1) + listOf(city).filter(String::isNotBlank)).joinToString(", ")
+    /** The whole address as it goes on an envelope. */
+    val written get() = (listOf(name, company) + lines + listOf(listOf(city, region, postcode).filter(String::isNotBlank).joinToString(" "), country))
+        .map(String::trim).filter(String::isNotEmpty).joinToString("\n")
+}
 
 /** A password that was replaced, and when. */
 @Serializable
@@ -48,6 +74,8 @@ data class Item(
     val otp: Otp? = null,
     /** A login's passkeys: sign-ins with a key that never leaves the vault, instead of a password. */
     val passkeys: List<Passkey> = emptyList(),
+    /** An [Kind.ADDRESS] item's address. */
+    val address: Address? = null,
 ) {
     val inTrash get() = trashed > 0
 
@@ -58,6 +86,7 @@ data class Item(
         Kind.NOTE -> note.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
         Kind.WIFI -> ssid
         Kind.CODE -> otp?.account.orEmpty()
+        Kind.ADDRESS -> address?.short.orEmpty().ifBlank { address?.name.orEmpty() }
     }
 
     /** The one secret a row's copy button copies. */
@@ -66,11 +95,12 @@ data class Item(
         Kind.CARD -> Card.digits(cardNumber)
         Kind.NOTE -> note
         Kind.CODE -> ""
+        Kind.ADDRESS -> address?.written.orEmpty()
     }
 
     /** Saves an edit, keeping the replaced password in the history. */
     fun edited(new: Item, now: Long): Item {
-        val changed = kind != Kind.NOTE && kind != Kind.CODE && password.isNotEmpty() && new.password != password
+        val changed = kind != Kind.NOTE && kind != Kind.CODE && kind != Kind.ADDRESS && password.isNotEmpty() && new.password != password
         val history = if (changed) (listOf(OldPassword(password, now)) + history).take(MAX_HISTORY) else history
         return new.copy(id = id, created = created, modified = stamp(now), used = used, trashed = trashed, history = history)
     }

@@ -30,7 +30,7 @@ private val SOURCES = listOf(
     Source("Google Authenticator", "Codes", "☰ › Transfer accounts › Export accounts. Scan its QR codes with this phone's camera, from a second phone or a computer screen. Google Authenticator blocks screenshots, so it can't be read on the same phone."),
     Source("Aegis", "Codes", "Settings › Import & export › Export, as an Aegis (.json) file, with or without a password. Then pick the file here."),
     Source("2FAS", "Codes", "Settings › 2FAS Backup › Export to file, with or without a password. Then pick the .2fas file here."),
-    Source("Bitwarden", "Passwords and codes", "Settings › Vault › Export vault, as .json or .csv. Choose the file type, not \"Password protected\". Logins keep their 2FA codes."),
+    Source("Bitwarden", "Passwords, codes, cards and addresses", "Settings › Vault › Export vault, as .json or .csv. Choose the file type, not \"Password protected\". Logins keep their 2FA codes and passkeys; cards and identities come too, from .json."),
     Source("Chrome", "Passwords", "Settings › Password Manager › Settings › Export passwords. You get a .csv file."),
     Source("1Password", "Passwords and codes", "On a computer: File › Export › your account, as CSV."),
     Source("Proton Pass", "Passwords and codes", "Settings › Export, as CSV."),
@@ -71,10 +71,14 @@ fun IncomingSheet(model: Model, inc: Incoming, onDone: (deleteFile: Boolean) -> 
     val preview = remember(inc, model.contents) { model.preview(h) }
     val codes = h.items.count { it.otp != null }
     val logins = h.items.count { it.kind == Kind.LOGIN }
-    val other = h.items.size - h.items.count { it.kind == Kind.LOGIN || it.kind == Kind.CODE }
+    val cards = h.items.count { it.kind == Kind.CARD }
+    val addresses = h.items.count { it.kind == Kind.ADDRESS }
+    val other = h.items.size - h.items.count { it.kind == Kind.LOGIN || it.kind == Kind.CODE || it.kind == Kind.CARD || it.kind == Kind.ADDRESS }
     Say("From ${h.source}: " + listOfNotNull(
         logins.takeIf { it > 0 }?.let { "$it login${if (it == 1) "" else "s"}" },
         codes.takeIf { it > 0 }?.let { "$it 2FA code${if (it == 1) "" else "s"}" },
+        cards.takeIf { it > 0 }?.let { "$it card${if (it == 1) "" else "s"}" },
+        addresses.takeIf { it > 0 }?.let { "$it address${if (it == 1) "" else "es"}" },
         other.takeIf { it > 0 }?.let { "$it other item${if (it == 1) "" else "s"}" },
     ).joinToString(", ") + ".", size = 16.sp)
     Spacer(Modifier.height(12.dp))
@@ -109,7 +113,7 @@ fun SealedSheet(model: Model, source: String, bytes: ByteArray) {
     var pw by remember(bytes) { mutableStateOf("") }
     Say("This $source export has a password. Type the one you chose when you exported it.", color = Grey)
     Spacer(Modifier.height(16.dp))
-    Field(pw, { pw = it; model.error = null }, "Export password", secret = true, hidden = true, mono = true, onDone = { if (pw.isNotEmpty()) model.readImport(bytes, null, pw) })
+    Field(pw, { pw = it; model.error = null }, "Export password", secret = true, hidden = true, peek = true, mono = true, onDone = { if (pw.isNotEmpty()) model.readImport(bytes, null, pw) })
     model.error?.let { Spacer(Modifier.height(10.dp)); Say(it, color = Red, size = 14.sp) }
     Spacer(Modifier.height(16.dp))
     Pill(if (model.busy) "Opening…" else "Open", Modifier.fillMaxWidth(), enabled = pw.isNotEmpty() && !model.busy) { model.readImport(bytes, null, pw) }

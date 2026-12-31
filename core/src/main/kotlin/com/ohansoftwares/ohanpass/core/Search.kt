@@ -22,6 +22,7 @@ object Search {
         i.extras.forEach { add(it.name); if (!it.secret) add(it.value) }
         if (i.kind == Kind.CARD) Card.brand(i.cardNumber)?.let(::add)
         i.otp?.let { add(it.issuer); add(it.account) }
+        i.address?.let { a -> listOf(a.name, a.company, a.street, a.city, a.region, a.postcode, a.country, a.email).forEach(::add) }
         add(i.kind.label)
     }.filter(String::isNotEmpty).map(String::lowercase)
 

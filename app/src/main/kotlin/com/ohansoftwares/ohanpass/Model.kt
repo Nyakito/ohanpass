@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
 
 enum class State { SETUP, LOCKED, OPEN }
 enum class Tab { VAULT, CODES, GENERATOR }
-enum class Filter(val label: String) { ALL("All"), FAVOURITES("Favourites"), LOGINS("Logins"), CODES("2FA codes"), CARDS("Cards"), NOTES("Notes"), WIFI("Wi-Fi") }
+enum class Filter(val label: String) { ALL("All"), FAVOURITES("Favourites"), LOGINS("Logins"), CODES("2FA codes"), CARDS("Cards"), ADDRESSES("Addresses"), NOTES("Notes"), WIFI("Wi-Fi") }
 
 /** Where a scanned QR code goes: a new code, the login being edited, or Google Authenticator's transfer. */
 enum class ScanFor { CODE, EDITOR }
@@ -120,6 +120,7 @@ class Model(
                 Filter.LOGINS -> i.kind == Kind.LOGIN
                 Filter.CODES -> i.otp != null
                 Filter.CARDS -> i.kind == Kind.CARD
+                Filter.ADDRESSES -> i.kind == Kind.ADDRESS
                 Filter.NOTES -> i.kind == Kind.NOTE
                 Filter.WIFI -> i.kind == Kind.WIFI
             } && (tag == null || tag in i.tags)
@@ -606,6 +607,9 @@ class Model(
     fun nextCode(i: Item) = save(Vault.nextCounter(contents, i.id, now()))
 
     // ---------- Autofill ----------
+
+    /** A card or address filled into a form: it comes first next time. */
+    fun usedItem(id: String) = save(Vault.used(contents, id, now()))
 
     /** A login picked for a form, kept so this app or site finds it next time. */
     fun rememberFill(i: Item, w: com.ohansoftwares.ohanpass.core.Fill.Where): Item {

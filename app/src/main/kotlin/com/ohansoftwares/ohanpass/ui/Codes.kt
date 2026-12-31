@@ -276,7 +276,7 @@ private fun CodesGate(model: Model, activity: Activity) {
         Say("Codes have their own unlock. Settings can turn it off.", color = Grey, align = TextAlign.Center)
         Spacer(Modifier.height(24.dp))
         if (bio) { Pill("Use fingerprint", Modifier.fillMaxWidth()) { askCodes(model, activity) }; Spacer(Modifier.height(12.dp)) }
-        Field(pw, { pw = it; model.error = null }, "Master password", secret = true, hidden = true, mono = true, onDone = { if (pw.isNotEmpty()) model.unlockCodes(pw) })
+        Field(pw, { pw = it; model.error = null }, "Master password", secret = true, hidden = true, peek = true, mono = true, onDone = { if (pw.isNotEmpty()) model.unlockCodes(pw) })
         model.error?.let { Spacer(Modifier.height(10.dp)); Say(it, color = Red, size = 14.sp) }
         Spacer(Modifier.height(12.dp))
         Pill(if (model.busy) "Checking…" else "Show codes", Modifier.fillMaxWidth(), dark = bio, enabled = pw.isNotEmpty() && !model.busy) { model.unlockCodes(pw) }

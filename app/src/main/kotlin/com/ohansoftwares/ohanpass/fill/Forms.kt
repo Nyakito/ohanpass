@@ -4,9 +4,16 @@ import android.app.assist.AssistStructure
 import android.text.InputType
 import android.view.View
 import android.view.autofill.AutofillId
+import com.ohansoftwares.ohanpass.core.Checkout
 import com.ohansoftwares.ohanpass.core.Fill
 
-/** A sign-in form on someone else's screen: where it is, its fields, and what's typed in them. */
+/**
+ * A card or address field: what it wants, and how it takes it. [type] is the field's
+ * [View.AUTOFILL_TYPE_TEXT], LIST (a menu, with its [options]) or DATE.
+ */
+class Target(val id: AutofillId, val part: Checkout.Part, val type: Int, val options: List<String>, val shape: Checkout.Shape)
+
+/** A form on someone else's screen: where it is, its fields, and what's typed in them. */
 class Form(
     val where: Fill.Where,
     val user: List<AutofillId>,
@@ -16,8 +23,14 @@ class Form(
     val passValue: String,
     /** The password fields that want a new password: on a sign-up or change-password form. */
     val fresh: List<AutofillId> = emptyList(),
+    /** A card form's fields. */
+    val card: List<Target> = emptyList(),
+    /** An address form's fields (name, email and phone included). */
+    val address: List<Target> = emptyList(),
 ) {
-    val all get() = (user + pass + otp).distinct()
+    /** It asks where to send things, not only the name on a card. */
+    val place get() = address.any { it.part.place }
+    val all get() = (user + pass + otp + card.map { it.id } + address.map { it.id }).distinct()
     val empty get() = all.isEmpty()
     /** The fields a saved password goes in: the current-password ones, or all of them. */
     val current get() = (pass - fresh.toSet()).ifEmpty { pass }
@@ -45,24 +58,62 @@ object Forms {
         val pkg = s.activityComponent?.packageName ?: return null
         var domain: String? = null
         val seen = mutableListOf<Seen>()
+        val menus = mutableListOf<AssistStructure.ViewNode>()
         fun walk(n: AssistStructure.ViewNode) {
             if (domain == null) n.webDomain?.takeIf { it.isNotBlank() }?.let { domain = it }
-            if (n.visibility == View.VISIBLE && n.autofillId != null && editable(n)) seen += Seen(n, role(n))
+            if (n.visibility == View.VISIBLE && n.autofillId != null) {
+                if (editable(n)) seen += Seen(n, role(n)) else if (menu(n)) menus += n
+            }
             for (i in 0 until n.childCount) walk(n.getChildAt(i))
         }
         for (w in 0 until s.windowNodeCount) walk(s.getWindowNodeAt(w).rootViewNode)
+        // Card and address fields, which on a form that clearly is one aren't a sign-in's.
+        val guesses = (seen.map { it.node } + menus).mapNotNull { n -> guess(n)?.let { n to it } }
+        val isCard = Checkout.card(guesses.map { it.second })
+        val isPlace = Checkout.address(guesses.map { it.second })
+        fun targets(keep: (Checkout.Part) -> Boolean) = guesses.filter { keep(it.second.part) }.map { (n, g) -> target(n, g.part) }
+        val card = if (isCard) targets { it.card } else emptyList()
+        // A name, email or phone goes with an address; on a card form without one, the name goes with the card.
+        // On a sign-up form that also asks for an address, the email stays the username.
+        val signin = seen.any { it.role == Role.PASS && guesses.none { g -> g.first === it.node } }
+        val address = if (isPlace) targets { !it.card && !(signin && (it == Checkout.Part.EMAIL || it == Checkout.Part.PHONE)) } else if (isCard) targets { it == Checkout.Part.NAME || it == Checkout.Part.GIVEN || it == Checkout.Part.FAMILY } else emptyList()
+        val taken = (card + address).map { it.id }.toSet()
+        // A security code typed like a password is still the card's.
+        if (taken.isNotEmpty()) seen.removeAll { it.node.autofillId in taken }
         val pass = seen.filter { it.role == Role.PASS }
         val otp = seen.filter { it.role == Role.OTP }
         var user = seen.filter { it.role == Role.USER }
         // A password with no username field named as one: the text field just before it.
-        if (pass.isNotEmpty() && user.isEmpty()) {
+        if (pass.isNotEmpty() && user.isEmpty() && taken.isEmpty()) {
             val before = seen.takeWhile { it !== pass.first() }.lastOrNull { it.role == null }
             if (before != null) user = listOf(before)
         }
-        if (pass.isEmpty() && user.isEmpty() && otp.isEmpty()) return null
+        // On a checkout, a field before the card number isn't a username.
+        if (pass.isEmpty() && user.isEmpty() && otp.isEmpty() && taken.isEmpty()) return null
         val fresh = fresh(pass.map { it.node })
         fun text(l: List<Seen>) = l.firstNotNullOfOrNull { v -> v.node.autofillValue?.takeIf { it.isText }?.textValue?.toString()?.takeIf { it.isNotEmpty() } }.orEmpty()
-        return Form(Fill.Where(pkg, domain, browser = domain != null && browser(pkg)), user.map { it.node.autofillId!! }, pass.map { it.node.autofillId!! }, otp.map { it.node.autofillId!! }, text(user), text(pass), fresh)
+        return Form(Fill.Where(pkg, domain, browser = domain != null && browser(pkg)), user.map { it.node.autofillId!! }, pass.map { it.node.autofillId!! }, otp.map { it.node.autofillId!! }, text(user), text(pass), fresh, card, address)
+    }
+
+    private fun guess(n: AssistStructure.ViewNode): Checkout.Guess? {
+        val a = attrs(n)
+        // An input of type email or tel says what it is as plainly as its name would.
+        val type = when (a["type"]?.lowercase()) { "email" -> "email"; "tel" -> "phone"; else -> null }
+        val words = listOfNotNull(n.idEntry, n.hint, a["name"], a["id"], a["placeholder"], a["aria-label"], a["label"], type).joinToString(" ")
+        return Checkout.guess(n.autofillHints?.toList().orEmpty(), a["autocomplete"].orEmpty(), words, a["ua-autofill-hints"].orEmpty())
+    }
+
+    private fun target(n: AssistStructure.ViewNode, part: Checkout.Part): Target {
+        val a = attrs(n)
+        val options = n.autofillOptions?.map { it.toString() }.orEmpty()
+        return Target(n.autofillId!!, part, n.autofillType, options, Checkout.Shape.of(a["maxlength"]?.toIntOrNull() ?: n.maxTextLength.takeIf { it > 0 }, a["placeholder"] ?: n.hint.orEmpty(), a["ua-autofill-hints"].orEmpty()))
+    }
+
+    /** A menu or date field a card or address can fill: a month, a year, a country. */
+    private fun menu(n: AssistStructure.ViewNode): Boolean {
+        val html = n.htmlInfo
+        if (html != null) return html.tag.equals("select", true)
+        return n.autofillType == View.AUTOFILL_TYPE_LIST || n.autofillType == View.AUTOFILL_TYPE_DATE
     }
 
     /**
