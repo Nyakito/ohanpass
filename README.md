@@ -69,7 +69,7 @@ Each phase ships as its own release, and each item is ticked off as it lands.
 ### Phase 1: the vault
 
 - [x] Setup: make a master password, see how strong it is, and save the Emergency Kit.
-- [x] Unlock with fingerprint or face, falling back to the master password. Auto-lock after a time you choose, and when the screen turns off.
+- [x] Unlock with fingerprint, falling back to the master password. Auto-lock after a time you choose, and when the screen turns off.
 - [x] Logins, cards, secure notes and Wi-Fi, each added and edited on its own page. Every item can hold extra fields and tags.
 - [x] Search across names, usernames, websites, tags and notes.
 - [x] Copy with one tap, cleared after 30 seconds. Hold to reveal a password.
@@ -97,6 +97,14 @@ Each phase ships as its own release, and each item is ticked off as it lands.
 - [ ] A Quick Settings tile and icon shortcuts that open straight to Codes or the Generator.
 - [ ] Settings page modelled on the N files app, like the other Ohan apps, with renaming by preset names (OhanPass, Passwords, Vault, Keys).
 - [ ] Faster start-up from a baseline profile.
+
+## Install
+
+You need an Android phone running **Android 10 or newer**.
+
+1. On your phone, tap **[Download OhanPass.apk](https://github.com/Nyakito/ohanpass/releases/latest/download/OhanPass.apk)**. It's always the newest version.
+2. Open it, allow installs from your browser or file manager when Android asks, and tap **Install**.
+3. Open OhanPass and tap **Make a vault**, or **Restore a backup** if you have one.
 
 ## Build
 

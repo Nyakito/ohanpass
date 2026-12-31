@@ -102,7 +102,7 @@ fun App(model: Model, activity: Activity) {
     }
     fun restore() {
         model.away = true
-        runCatching { pick.launch(arrayOf("application/octet-stream", "application/json", "*/*")) }
+        runCatching { pick.launch(arrayOf("application/octet-stream", "*/*")) }
             .recoverCatching { getFile.launch("application/octet-stream") }
             .onFailure { model.away = false; model.note = "Open the .ohanpass file from your files app" }
     }
