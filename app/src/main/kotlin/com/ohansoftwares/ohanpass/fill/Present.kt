@@ -116,7 +116,9 @@ object Present {
     fun code(c: Context, f: Form, i: Item, now: Long, spec: InlinePresentationSpec? = null): Dataset? {
         val o = i.otp ?: return null
         val code = o.code(now)
-        return dataset(c, "code-" + i.id, f.otp.map { it to code }, Shown("2FA code · ${i.title}", grouped(code)), spec)
+        // One field takes the whole code; a row of single-digit boxes (as many as the code is long) takes a digit each.
+        val fills = if (f.otp.size == code.length) f.otp.mapIndexed { k, id -> id to code[k].toString() } else f.otp.map { it to code }
+        return dataset(c, "code-" + i.id, fills, Shown("2FA code · ${i.title}", grouped(code)), spec)
     }
 
     /** What goes in one card or address field: text, a pick from its menu, or a date. */

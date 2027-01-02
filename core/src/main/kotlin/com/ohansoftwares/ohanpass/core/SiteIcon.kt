@@ -20,10 +20,10 @@ object SiteIcon {
      * The site an item's icon comes from: a login's first web address, or for a 2FA code (and a
      * login with only a code) the site its issuer names.
      */
-    fun site(i: Item): String? = when (i.kind) {
+    fun site(i: Item, guess: Boolean = true): String? = when (i.kind) {
         Kind.LOGIN -> i.urls.firstOrNull { !it.startsWith(Fill.APP) }?.let { Health.site(host(it)) }?.takeIf(::public)
-            ?: if (app(i) == null) i.otp?.let { issuer(it.issuer.ifBlank { i.title }) } else null
-        Kind.CODE -> if (i.otp?.type == OtpType.STEAM) "steampowered.com" else issuer(i.otp?.issuer?.ifBlank { null } ?: i.title)
+            ?: if (app(i) == null) i.otp?.let { issuer(it.issuer.ifBlank { i.title }, guess) } else null
+        Kind.CODE -> if (i.otp?.type == OtpType.STEAM) "steampowered.com" else issuer(i.otp?.issuer?.ifBlank { null } ?: i.title, guess)
         else -> null
     }
 
@@ -32,7 +32,7 @@ object SiteIcon {
      * ("Google", "Steam", "Proton Mail"), or a one-word name as a .com ("Discord" → discord.com).
      * Null when it can't tell, and the code keeps its letters.
      */
-    fun issuer(name: String): String? {
+    fun issuer(name: String, guess: Boolean = true): String? {
         val n = name.trim().lowercase()
         if (n.isEmpty()) return null
         if (' ' !in n && '.' in n) return Health.site(host(n)).takeIf(::public)
@@ -48,7 +48,8 @@ object SiteIcon {
             ALIASES[k]?.let { return it }
             Health.TWO_FA.firstOrNull { it.substringBefore('.') == k }?.let { return Health.site(it) }
         }
-        return if (words.size == 1 && all.length >= 3 && all.any(Char::isLetter)) "$all.com" else null
+        // Icons may guess a one-word name as a .com; autofill must not, so a wrong guess can't hand a code to an unrelated site.
+        return if (guess && words.size == 1 && all.length >= 3 && all.any(Char::isLetter)) "$all.com" else null
     }
 
     private val WORDS = setOf("crypto", "slack", "gemini", "kraken", "notion", "patreon", "trello", "asana", "heroku", "booking", "shopify")

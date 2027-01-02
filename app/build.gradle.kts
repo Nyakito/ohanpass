@@ -16,8 +16,8 @@ android {
         applicationId = "com.ohansoftwares.ohanpass"
         minSdk = 29
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.7.1"
+        versionCode = 10
+        versionName = "0.7.2"
     }
     signingConfigs {
         if (signing.isNotEmpty()) create("own") {

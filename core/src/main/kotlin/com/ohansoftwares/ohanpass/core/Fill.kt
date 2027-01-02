@@ -32,8 +32,21 @@ object Fill {
         return found.sortedByDescending { it.used }
     }
 
-    /** Codes for a one-time-code field: the matched logins' codes. */
-    fun codes(c: Contents, w: Where): List<Item> = logins(c, w).filter { it.otp != null }
+    /**
+     * Codes for a one-time-code field: the matched logins' codes, and on a website the standalone
+     * 2FA codes (imported ones, say) whose issuer is that site. Apps match only their own logins,
+     * because a standalone code keeps no package to match on.
+     */
+    fun codes(c: Contents, w: Where): List<Item> {
+        val onLogins = logins(c, w).filter { it.otp != null }
+        if (!w.web) return onLogins
+        val site = Health.site(host(w.domain!!))
+        val taken = onLogins.mapNotNull { it.otp?.secret }.toHashSet()
+        val standalone = Vault.shelf(c)
+            .filter { it.kind == Kind.CODE && it.otp != null && it.otp!!.secret !in taken && SiteIcon.site(it, guess = false)?.let { s -> Health.site(host(s)) } == site }
+            .sortedByDescending { it.used }
+        return onLogins + standalone
+    }
 
     /** A login that lets this form find it next time. */
     fun remember(i: Item, w: Where): Item = if (i.urls.any { it.equals(w.address, true) || (w.web && Health.site(host(it)) == Health.site(host(w.domain!!))) }) i else i.copy(urls = i.urls + w.address)
